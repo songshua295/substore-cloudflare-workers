@@ -2,7 +2,7 @@ allowBuilds:
   core-js: true
   esbuild: true
   nodemon: true
-  workerd: set this to true or false
+  workerd: true
 
 patchedDependencies:
   http-proxy@1.18.1: patches/http-proxy@1.18.1.patch
