@@ -32,13 +32,6 @@ import registerParserRoutes from './parser';
 import registerLogRoutes from './logs';
 import registerAgeRoutes from './age';
 import registerWorkerConfigRoutes from './worker-config';
-import registerAdminTokenRoutes from './admin-token';
-import {
-    extractProvidedToken,
-    isPublicApiPath,
-    resolveAdminToken,
-    verifyProvidedToken,
-} from '@/utils/admin-auth';
 import { consumeShareToken } from './token';
 import { AGE_PUBLIC_KEY } from '@/utils/age';
 import getFs from '@/runtime/fs';
@@ -138,25 +131,6 @@ export default function serve() {
                 return;
             });
         }
-
-        // 管理员令牌鉴权: 配置了 SUB_STORE_ADMIN_TOKEN 或 settings.adminToken 后,
-        // /api 管理接口必须携带 Authorization: Bearer <token> 才能访问;
-        // /download、/share 及订阅直链 (GET /api/sub/:name、/api/collection/:name) 保持公开
-        $app.use((req, res, next) => {
-            if (!resolveAdminToken()) return next();
-            const path = req.path || '/';
-            if (!path.startsWith('/api/')) return next();
-            if (isPublicApiPath(req.method, path)) return next();
-            if (verifyProvidedToken(extractProvidedToken(req))) return next();
-            $.info(`[AUTH] 拒绝未授权请求: ${req.method} ${path}`);
-            res.status(401).json({
-                status: 'failed',
-                error: {
-                    code: 'UNAUTHORIZED',
-                    message: 'Unauthorized: 缺少或无效的管理员令牌',
-                },
-            });
-        });
     }
     // register routes
     registerCollectionRoutes($app);
@@ -177,7 +151,6 @@ export default function serve() {
     registerLogRoutes($app);
     registerAgeRoutes($app);
     registerWorkerConfigRoutes($app);
-    registerAdminTokenRoutes($app);
 
     if (!$.env.isWorker) {
         $app.start();
