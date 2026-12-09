@@ -2,7 +2,7 @@
 
 基于 [sub-store-org/Sub-Store](https://github.com/sub-store-org/Sub-Store) 改造：
 完整后端（全部 RESTful 功能）部署在 Cloudflare Workers，数据存 D1（KV 单表），
-官方前端随 Worker 静态资产同域部署，单域名即可使用。
+官方前端随 Worker 静态资产同域部署，单域名即可使用
 
 - **网页全自动部署教程**：[backend/cloudflare/DEPLOY-GITHUB.md](./backend/cloudflare/DEPLOY-GITHUB.md)
   （fork 仓库 → Cloudflare 从 GitHub 导入 → 网页上建库、配密钥）
