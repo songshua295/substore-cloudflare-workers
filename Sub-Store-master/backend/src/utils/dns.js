@@ -304,6 +304,24 @@ async function queryDnsOverTcp({
     });
 }
 
+const KNOWN_DOH_MAP = {
+    '1.1.1.1': 'https://cloudflare-dns.com/dns-query',
+    '1.0.0.1': 'https://cloudflare-dns.com/dns-query',
+    '8.8.8.8': 'https://dns.google/dns-query',
+    '8.8.4.4': 'https://dns.google/dns-query',
+    '223.5.5.5': 'https://dns.alidns.com/dns-query',
+    '223.6.6.6': 'https://dns.alidns.com/dns-query',
+    '119.29.29.29': 'https://doh.pub/dns-query',
+};
+
+function mapDnsToDoh(server) {
+    const url = KNOWN_DOH_MAP[server?.host];
+    if (!url) return undefined;
+    return server.port === 53 || server.port == null
+        ? url
+        : undefined;
+}
+
 export async function resolveDns({
     url,
     domain,
@@ -376,6 +394,23 @@ export async function resolveDns({
             edns,
             skipCertVerify,
         });
+    }
+
+    if ($.env.isWorker) {
+        const dohUrl = mapDnsToDoh(resolver);
+        if (dohUrl) {
+            return doh({
+                url: dohUrl,
+                domain,
+                type,
+                timeout,
+                edns,
+                skipCertVerify,
+            });
+        }
+        throw new Error(
+            'Workers 环境仅支持 DoH (https://) DNS；常见公共 DNS IP (1.1.1.1/8.8.8.8/223.5.5.5/119.29.29.29) 会自动映射为对应 DoH',
+        );
     }
 
     if (!$.env.isNode) {

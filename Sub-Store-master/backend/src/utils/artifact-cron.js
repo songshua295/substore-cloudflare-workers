@@ -1,6 +1,7 @@
 import $ from '@/core/app';
 import { ARTIFACTS_KEY } from '@/constants';
 import { RequestInvalidError } from '@/restful/errors';
+import { validateCron } from '@/utils/cron-parser';
 
 const artifactCronJobs = new Map();
 const runningArtifactCronNames = new Set();
@@ -35,9 +36,13 @@ function shouldSyncArtifactInGlobalCron(artifact) {
 }
 
 function validateArtifactCron(cron) {
-    if (!cron || !$.env.isNode) return;
+    if (!cron || (!$.env.isNode && !$.env.isWorker)) return;
 
     try {
+        if ($.env.isWorker) {
+            validateCron(cron);
+            return;
+        }
         const { CronTime } = eval(`require("cron")`);
         new CronTime(cron);
     } catch (e) {

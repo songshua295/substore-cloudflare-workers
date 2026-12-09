@@ -1,0 +1,40 @@
+// Cloudflare Workers + D1 部署配置
+// 使用前：
+//  1. wrangler d1 create sub-store  → 把返回的 database_id 填到下面
+//  2. wrangler d1 execute DB --file=./schema.sql --remote  (本地开发用 --local)
+//  3. pnpm build:worker && pnpm --dir .. deploy:worker
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sub-store",
+  "main": "../dist/worker-bundle.js",
+  "compatibility_date": "2025-04-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env"
+  ],
+  "assets": {
+    "directory": "./assets",
+    "binding": "ASSETS",
+    // 所有请求先进 Worker：API/share/download/acceptance 由代码处理，
+    // 其余静态请求转发给 ASSETS（SPA fallback）
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sub-store",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+    }
+  ],
+  // 每分钟唤醒一次，由 src/worker/cron.js 判断各 cron 表达式是否到期（UTC）
+  "triggers": {
+    "crons": ["* * * * *"]
+  }
+  // 唯一需要手动配置的密钥（secrets）:
+  //   SUB_STORE_ADMIN_TOKEN — 管理员令牌，用于 /acceptance 与 /api/worker/config
+  // 其余配置（秘密路径、各 cron、MMDB 地址）首次启动自动生成并存入 D1，
+  // 通过 /acceptance 页面查看、PATCH /api/worker/config 修改；
+  // 同名环境变量（如 SUB_STORE_FRONTEND_BACKEND_PATH、SUB_STORE_BACKEND_SYNC_CRON）
+  // 仍可覆盖 D1 中的值，见 README.md。
+}

@@ -778,9 +778,34 @@ export function removeFlag(str) {
         .trim();
 }
 
+const mmdbReaderCache = {};
+
+function openMmdbReaderFromBase64(Reader, b64, cacheKey) {
+    if (!b64) return undefined;
+    const cached = mmdbReaderCache[cacheKey];
+    if (cached && cached.key === b64) return cached.reader;
+    const reader = Reader.openBuffer(Buffer.from(b64, 'base64'));
+    mmdbReaderCache[cacheKey] = { key: b64, reader };
+    return reader;
+}
+
 export class MMDB {
     constructor({ country, asn } = {}) {
-        if ($.env.isNode) {
+        if ($.env.isWorker) {
+            // country/asn params carry base64-encoded MMDB content; when not
+            // provided, read from D1 root rows populated by the MMDB cron.
+            const Reader = eval(`require("@maxmind/geoip2-node")`).Reader;
+            this.countryReader = openMmdbReaderFromBase64(
+                Reader,
+                country || $.read('#mmdb-country'),
+                'country',
+            );
+            this.asnReader = openMmdbReaderFromBase64(
+                Reader,
+                asn || $.read('#mmdb-asn'),
+                'asn',
+            );
+        } else if ($.env.isNode) {
             const Reader = eval(`require("@maxmind/geoip2-node")`).Reader;
             const fs = getFs();
             const countryFile =

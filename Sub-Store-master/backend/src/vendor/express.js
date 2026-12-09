@@ -8,9 +8,15 @@ import {
     resolveRuntimeCorsPolicy,
 } from '@/utils/cors';
 
+// 工厂函数内声明的 Response() 会遮蔽全局 Response，
+// app.handle 需要用真正的 Response 构造返回值，须在模块顶层捕获引用
+const NativeResponse = Response;
+
 export default function express({ substore: $, port, host }) {
-    const { isNode } = ENV();
-    const corsPolicy = resolveRuntimeCorsPolicy({ isNode });
+    const { isNode, isWorker } = ENV();
+    const corsPolicy = resolveRuntimeCorsPolicy({
+        isNode: isNode || isWorker,
+    });
     $.info(
         isNode &&
             corsPolicy.source === 'default:node' &&
@@ -236,6 +242,117 @@ export default function express({ substore: $, port, host }) {
         dispatch($request);
     };
 
+    // Cloudflare Workers support: dispatch a fetch Request-like plain object
+    // and resolve a { status, body, headers } payload.
+    let workerResponseResolver = null;
+
+    const dispatchWorker = (request) => {
+        let { method, url, headers, body } = request;
+        headers = formatHeaders(headers);
+        if (/json/i.test(headers['content-type'] ?? '')) {
+            body = JSON.parse(body);
+        }
+
+        method = method.toUpperCase();
+        const { path, query } = extractURL(url);
+        const cors = applyCors(headers.origin, method);
+        if (!cors.allowed) {
+            const res = Response();
+            res.status(403).send('CORS origin not allowed');
+            return;
+        }
+        if (cors.preflight) {
+            const res = Response(cors.headers);
+            res.status(200).end();
+            return;
+        }
+
+        let handler = null;
+        let i;
+        let longestMatchedPattern = 0;
+        for (i = 0; i < handlers.length; i++) {
+            if (
+                handlers[i].method === 'ALL' ||
+                method === handlers[i].method
+            ) {
+                const { pattern } = handlers[i];
+                if (patternMatched(pattern, path)) {
+                    if (pattern.split('/').length > longestMatchedPattern) {
+                        handler = handlers[i];
+                        longestMatchedPattern = pattern.split('/').length;
+                    }
+                }
+            }
+        }
+        if (handler) {
+            const next = () => {
+                dispatchWorker(request);
+            };
+            const req = {
+                method,
+                url,
+                path,
+                query,
+                params: extractPathParams(handler.pattern, path),
+                headers,
+                body,
+                rawBody: request.rawBody,
+                socket: request.socket,
+                subStoreShareToken: request.subStoreShareToken,
+                arguments: request.arguments,
+            };
+            const res = Response(cors.headers);
+            const cb = handler.callback;
+
+            const errFunc = (err) => {
+                res.status(500).json({
+                    status: 'failed',
+                    message: `Internal Server Error: ${err}`,
+                });
+            };
+
+            if (cb.constructor.name === 'AsyncFunction') {
+                cb(req, res, next).catch(errFunc);
+            } else {
+                try {
+                    cb(req, res, next);
+                } catch (err) {
+                    errFunc(err);
+                }
+            }
+        } else {
+            const res = Response(cors.headers);
+            res.status(404).json({
+                status: 'failed',
+                message: 'ERROR: 404 not found',
+            });
+        }
+    };
+
+    app.handle = (request) => {
+        return new Promise((resolve) => {
+            workerResponseResolver = resolve;
+            try {
+                dispatchWorker(request);
+            } catch (err) {
+                resolve({
+                    status: 500,
+                    body: JSON.stringify({
+                        status: 'failed',
+                        message: `Internal Server Error: ${err}`,
+                    }),
+                    headers: {},
+                });
+            }
+        }).then((payload) => {
+            workerResponseResolver = null;
+            return new NativeResponse(payload.body ?? '', {
+                status: payload.status || 200,
+                headers: payload.headers || {},
+            });
+        });
+    };
+
     return app;
 
     /************************************************
@@ -249,7 +366,8 @@ export default function express({ substore: $, port, host }) {
 
     function Response(corsHeaders = {}) {
         let statusCode = 200;
-        const { isQX, isLoon, isSurge, isGUIforCores, isEgern } = ENV();
+        const { isQX, isLoon, isSurge, isGUIforCores, isEgern, isWorker } =
+            ENV();
         const headers = {
             ...DEFAULT_HEADERS,
             ...corsHeaders,
@@ -276,7 +394,9 @@ export default function express({ substore: $, port, host }) {
                     body,
                     headers,
                 };
-                if (isQX || isGUIforCores) {
+                if (isWorker) {
+                    workerResponseResolver?.(response);
+                } else if (isQX || isGUIforCores) {
                     $done(response);
                 } else if (isLoon || isSurge || isEgern) {
                     $done({

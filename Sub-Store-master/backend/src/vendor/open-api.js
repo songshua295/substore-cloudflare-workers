@@ -1,13 +1,18 @@
 /* eslint-disable no-undef */
 import { installConsoleLogCapture } from '@/utils/debug-logs';
 import getFs from '@/runtime/fs';
+import { markAllDirty, markDeletedRow, markDirtyRow } from '@/runtime/d1';
 
 const isQX = typeof $task !== 'undefined';
 const isLoon = typeof $loon !== 'undefined';
 const isEgern = 'undefined' !== typeof Egern;
 // 可能有一些兼容环境依赖于这个, 先不改成 $environment.surge-version
 const isSurge = typeof $httpClient !== 'undefined' && !isLoon && !isEgern;
-const isNode = eval(`typeof process !== "undefined"`); // eval is needed in order to avoid browserify processing
+// 不能用 eval：Workers 运行时模块作用域禁止字符串动态求值
+const isWorker =
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent === 'Cloudflare-Workers';
+const isNode = typeof process !== 'undefined' && !isWorker;
 const isStash =
     'undefined' !== typeof $environment && $environment['stash-version'];
 const isShadowRocket = 'undefined' !== typeof $rocket;
@@ -110,6 +115,13 @@ export class OpenAPI {
     // persistence
     // initialize cache
     initCache() {
+        if (isWorker) {
+            // Data is loaded from D1 asynchronously by initD1Storage()
+            // before the first request is dispatched.
+            this.cache = {};
+            this.root = {};
+            return;
+        }
         if (isQX)
             this.cache = JSON.parse($prefs.valueForKey(this.name) || '{}');
         if (isLoon || isSurge || isEgern)
@@ -187,6 +199,12 @@ export class OpenAPI {
 
     // store cache
     persistCache() {
+        if (isWorker) {
+            // $._dirtyAllRows means the whole cache is rewritten on the next
+            // flushD1Storage() call (e.g. whole-store restore).
+            markAllDirty(this);
+            return;
+        }
         const data = JSON.stringify(this.cache, null, 2);
         if (isQX) $prefs.setValueForKey(data, this.name);
         if (isLoon || isSurge || isEgern)
@@ -221,6 +239,11 @@ export class OpenAPI {
             if (isQX) {
                 return $prefs.setValueForKey(data, key);
             }
+            if (isWorker) {
+                this.root[key] = data;
+                markDirtyRow(this, key, true);
+                return;
+            }
             if (isNode) {
                 this.root[key] = data;
             }
@@ -229,6 +252,10 @@ export class OpenAPI {
             }
         } else {
             this.cache[key] = data;
+            if (isWorker) {
+                markDirtyRow(this, key, false);
+                return;
+            }
         }
         this.persistCache();
     }
@@ -243,7 +270,7 @@ export class OpenAPI {
             if (isQX) {
                 return $prefs.valueForKey(key);
             }
-            if (isNode) {
+            if (isWorker || isNode) {
                 return this.root[key];
             }
             if (isGUIforCores) {
@@ -264,6 +291,11 @@ export class OpenAPI {
             if (isQX) {
                 return $prefs.removeValueForKey(key);
             }
+            if (isWorker) {
+                delete this.root[key];
+                markDeletedRow(this, key, true);
+                return;
+            }
             if (isNode) {
                 delete this.root[key];
             }
@@ -272,6 +304,10 @@ export class OpenAPI {
             }
         } else {
             delete this.cache[key];
+            if (isWorker) {
+                markDeletedRow(this, key, false);
+                return;
+            }
         }
         this.persistCache();
     }
@@ -302,7 +338,7 @@ export class OpenAPI {
                 $notification.post(title, subtitle, content, opts);
             }
         }
-        if (isNode) {
+        if (isNode || isWorker) {
             const content_ =
                 content +
                 (openURL ? `\n点击跳转: ${openURL}` : '') +
@@ -405,6 +441,7 @@ export function ENV() {
         isLoon,
         isSurge,
         isNode,
+        isWorker,
         isStash,
         isShadowRocket,
         isEgern,
@@ -682,6 +719,55 @@ export function HTTP(defaultOptions = { baseURL: '' }) {
                     }
                 }
             });
+        } else if (isWorker) {
+            worker = (async () => {
+                const timeoutMs = Number(options.timeout) || 8000;
+                if (options.proxy) {
+                    console.log(
+                        `[HTTP] Workers 环境不支持出站代理 (${options.proxy}), 改为直连`,
+                    );
+                }
+                let headers = { ...(options.headers || {}) };
+                const requestUrl = new URL(options.url);
+                if (requestUrl.username || requestUrl.password) {
+                    headers['Authorization'] = `Basic ${Buffer.from(
+                        `${decodeURIComponent(
+                            requestUrl.username,
+                        )}:${decodeURIComponent(requestUrl.password)}`,
+                    ).toString('base64')}`;
+                }
+                const upperMethod = method.toUpperCase();
+                const hasBody =
+                    options.body != null &&
+                    !['GET', 'HEAD'].includes(upperMethod);
+                const ac = new AbortController();
+                const timer = setTimeout(() => ac.abort(), timeoutMs);
+                try {
+                    const resp = await fetch(options.url, {
+                        method: upperMethod,
+                        headers,
+                        body: hasBody ? options.body : undefined,
+                        redirect: 'follow',
+                        signal: ac.signal,
+                    });
+                    const responseBody =
+                        options.encoding === null
+                            ? await resp.arrayBuffer()
+                            : await resp.text();
+                    const respHeaders = {};
+                    resp.headers.forEach((value, key) => {
+                        respHeaders[key] = value;
+                    });
+                    return {
+                        statusCode: resp.status,
+                        headers: respHeaders,
+                        body: responseBody,
+                        requestId,
+                    };
+                } finally {
+                    clearTimeout(timer);
+                }
+            })();
         } else if (isGUIforCores) {
             worker = new Promise(async (resolve, reject) => {
                 try {

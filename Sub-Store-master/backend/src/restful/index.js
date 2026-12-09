@@ -31,6 +31,7 @@ import registerNodeInfoRoutes from './node-info';
 import registerParserRoutes from './parser';
 import registerLogRoutes from './logs';
 import registerAgeRoutes from './age';
+import registerWorkerConfigRoutes from './worker-config';
 import { consumeShareToken } from './token';
 import { AGE_PUBLIC_KEY } from '@/utils/age';
 import getFs from '@/runtime/fs';
@@ -149,8 +150,11 @@ export default function serve() {
     registerParserRoutes($app);
     registerLogRoutes($app);
     registerAgeRoutes($app);
+    registerWorkerConfigRoutes($app);
 
-    $app.start();
+    if (!$.env.isWorker) {
+        $app.start();
+    }
 
     if ($.env.isNode) {
         startArtifactCronJobs(syncArtifactItem);
@@ -529,4 +533,5 @@ export default function serve() {
                 });
         }
     }
+    return $app;
 }

@@ -142,3 +142,10 @@ CHANGELOG.md
 CODEMAP.md
 CONTEXT_BUNDLE.md
 mydocs
+# Cloudflare
+backend/dist/
+backend/cloudflare/import-data.sql
+.frontend-build/
+.dev.vars
+# wrangler 本地开发状态（本地 D1 数据、临时文件）
+.wrangler/

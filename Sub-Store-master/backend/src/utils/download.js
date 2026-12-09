@@ -329,6 +329,9 @@ export default async function download(
             throw new Error(`无法加载 ${type}: ${url}`);
         }
     } else if (url?.startsWith('/')) {
+        if ($.env.isWorker) {
+            throw new Error(`Workers 环境不支持读取本地文件路径: ${url}`);
+        }
         try {
             const fs = getFs();
             return formatPlainDownloadResult(
@@ -520,6 +523,11 @@ export default async function download(
 }
 
 export async function downloadFile(url, file) {
+    if ($.env.isWorker) {
+        throw new Error(
+            `Workers 环境不支持写入本地文件: ${file}。请使用 downloadFileBuffer()`,
+        );
+    }
     const undici = eval("require('undici')");
     const fs = getFs();
     const { pipeline } = getStreamPromises();
@@ -539,4 +547,18 @@ export async function downloadFile(url, file) {
     await pipeline(body, fileStream);
     $.info(`File downloaded from ${url} to ${file}`);
     return file;
+}
+
+export async function downloadFileBuffer(url) {
+    const resp = await $.http.get({
+        url,
+        encoding: null,
+        timeout: 30000,
+    });
+    if (resp.statusCode !== 200) {
+        throw new Error(
+            `Failed to download file from ${url}: ${resp.statusCode}`,
+        );
+    }
+    return resp.body;
 }
