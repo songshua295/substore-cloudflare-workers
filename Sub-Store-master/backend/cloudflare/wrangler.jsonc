@@ -24,7 +24,7 @@
     {
       "binding": "DB",
       "database_name": "sub-store",
-      "database_id": "af1be952-6b40-4e5b-80f8-30dc12da9c0c"
+      "database_id": "954fe7ad-9f12-4bc0-8c92-36d3d45bff03"
     }
   ],
   // 每分钟唤醒一次，由 src/worker/cron.js 判断各 cron 表达式是否到期（UTC）
