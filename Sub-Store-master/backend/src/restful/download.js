@@ -22,6 +22,45 @@ import {
 import { maskAgeSecretInUrl } from '@/utils/age';
 import { ENV } from '@/vendor/open-api';
 
+// 各目标平台对应的默认下载扩展名
+const PLATFORM_EXT_MAP = {
+    Stash: '.yaml',
+    mihomo: '.yaml',
+    Clash: '.yaml',
+    Surge: '.conf',
+    Loon: '.conf',
+    'Quantumult X': '.conf',
+    'Quantumult%20X': '.conf',
+    Egern: '.yaml',
+    Surfboard: '.conf',
+    SurgeMac: '.conf',
+    Shadowrocket: '.conf',
+    'sing-box': '.json',
+    V2Ray: '.txt',
+    URI: '.txt',
+    JSON: '.json',
+};
+
+function getTargetExtension(platform) {
+    let normalized = platform;
+    try {
+        normalized = decodeURIComponent(platform ?? '');
+    } catch (e) {
+        // 解码失败时按原始值匹配
+    }
+    normalized = (normalized ?? '').trim();
+    return PLATFORM_EXT_MAP[normalized] ?? (normalized === 'JSON' ? '.json' : '.txt');
+}
+
+// 下载时默认文件名为 id.扩展名（RFC 5987 编码，支持中文）
+function setDownloadFilename(res, name, platform) {
+    const filename = `${decodeURIComponent(name)}${getTargetExtension(platform)}`;
+    res.set(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    );
+}
+
 function getMihomoExternalOptions(query) {
     const useMihomoExternal = query.target === 'SurgeMac';
     const mihomoExternal = useMihomoExternal ? query.mihomoExternal : undefined;
@@ -442,6 +481,7 @@ async function downloadSubscription(req, res) {
             } else {
                 res.set('Content-Type', 'text/plain; charset=utf-8');
             }
+            setDownloadFilename(res, name, platform);
             if ($options?._res?.headers) {
                 Object.entries($options._res.headers).forEach(
                     ([key, value]) => {
@@ -800,6 +840,7 @@ async function downloadCollection(req, res) {
             } else {
                 res.set('Content-Type', 'text/plain; charset=utf-8');
             }
+            setDownloadFilename(res, name, platform);
             if ($options?._res?.headers) {
                 Object.entries($options._res.headers).forEach(
                     ([key, value]) => {

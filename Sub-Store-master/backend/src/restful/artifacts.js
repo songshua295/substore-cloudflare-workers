@@ -298,7 +298,8 @@ async function deleteArtifact(req, res) {
 
 function validateArtifactName(name) {
     return (
-        /^[a-zA-Z0-9._-]*$/.test(name) &&
+        // 支持中文，便于同步目标保存为中文文件名
+        /^[a-zA-Z0-9._\u4e00-\u9fa5-]+$/.test(name) &&
         !isArtifactGistPlaceholder(name)
     );
 }
