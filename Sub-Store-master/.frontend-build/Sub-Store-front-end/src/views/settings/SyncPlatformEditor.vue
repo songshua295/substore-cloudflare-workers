@@ -1,6 +1,6 @@
 <template>
   <div class="page-wrapper">
-    <nut-form class="form" ref="ruleForm">
+    <nut-form class="form" :model-value="form" ref="ruleForm">
       <nut-form-item
         :label="$t(`syncPage.platformEditor.label.label`)"
         prop="label"
