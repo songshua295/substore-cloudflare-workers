@@ -1042,24 +1042,134 @@ export default {
       },
     },
     copyNotify: {
-      succeed: '复制 Gist 链接成功',
-      failed: '复制 Gist 链接失败\n{e}',
+      succeed: '复制链接成功',
+      failed: '复制链接失败\n{e}',
+    },
+    platformSection: {
+      title: '同步平台',
+      add: '新建平台',
+      empty: '还没有同步平台，点右上角「新建平台」添加 Gist / S3 凭据',
+    },
+    platformEditor: {
+      succeedNotify: '同步平台保存成功！',
+      deleteSucceedNotify: '同步平台删除成功！',
+      label: {
+        label: '平台名称',
+        placeholder: '选填，留空默认显示 ID',
+      },
+      id: {
+        label: 'ID',
+        placeholder: '支持中文、英文、数字',
+        isRequired: 'ID 不能为空',
+        isValid: '只能包含中文、英文、数字及 . _ -',
+        isExist: 'ID 已存在',
+      },
+      type: {
+        label: '类型',
+        gist: 'Gist',
+        s3: 'S3',
+      },
+      gist: {
+        token: {
+          label: 'Token',
+          placeholder: 'GitHub / GitLab Token',
+          isRequired: 'Token 不能为空',
+        },
+        platform: {
+          label: '平台',
+        },
+        repository: {
+          label: '仓库标识',
+          placeholder: '留空使用默认仓库',
+        },
+      },
+      s3: {
+        endpoint: {
+          label: 'Endpoint',
+          placeholder: '例如 R2: https://<account>.r2.cloudflarestorage.com',
+          isRequired: 'Endpoint 不能为空',
+        },
+        region: {
+          label: 'Region',
+          placeholder: "默认 'auto'，OSS 等填实际区域",
+        },
+        bucket: {
+          label: 'Bucket',
+          placeholder: '存储桶名称',
+          isRequired: 'Bucket 不能为空',
+        },
+        accessKeyId: {
+          label: 'Access Key ID',
+          placeholder: '访问密钥 ID',
+          isRequired: 'Access Key ID 不能为空',
+        },
+        secretAccessKey: {
+          label: 'Secret Access Key',
+          placeholder: '访问密钥 Secret',
+          isRequired: 'Secret Access Key 不能为空',
+        },
+        publicBaseUrl: {
+          label: '公网基础 URL',
+          placeholder: '选填，自定义域名/CDN，用于复制链接',
+        },
+        pathStyle: {
+          label: 'Path-Style 访问',
+        },
+      },
+      delete: {
+        title: '删除同步平台',
+        content: '是否确认删除该同步平台？',
+        contentReferenced:
+          '该平台正被 {count} 个同步任务引用，删除后这些任务将无法同步，是否确认删除？',
+      },
     },
     addArtForm: {
       title: '添加同步配置',
       cancel: '取消',
       confirm: '确定',
       name: {
-        label: '名称',
-        placeholder: '请输入名称',
+        label: 'ID',
+        placeholder: '请输入名称（即远端文件名）',
         isRequired: '名称不能为空',
         isExist: '名称已存在',
         isValid: '只能包含字母数字、下划线、中划线、点号',
       },
       displayName: {
         label: '显示名称',
-        placeholder: '请输入显示名称',
+        placeholder: '在 Sub-Store 中显示的名称',
       },
+      platformId: {
+        label: '同步平台',
+        default: '默认（跟随全局设置）',
+      },
+      syncPath: {
+        label: '同步路径',
+        placeholder: '选填，S3 对象键 = 路径/ID',
+      },
+      schedule: {
+        label: '定时同步',
+        cronRequired: 'Cron 表达式不能为空',
+        tips: {
+          title: '定时同步',
+          content:
+            '按间隔：每 x 天 / 小时 / 分钟自动同步一次（到期才真正执行）。\nCron：填写标准 5 段 cron 表达式，例如 55 23 * * *。\n\nWorker 部署共用一个每分钟触发的全局定时器，到期的任务才会真正同步；Node 部署按各自调度独立执行。',
+        },
+        mode: {
+          none: '关闭',
+          interval: '按间隔',
+          cron: 'Cron',
+        },
+        interval: {
+          placeholder: '请输入数字',
+          invalid: '请输入大于 0 的间隔数值',
+          unit: {
+            day: '天',
+            hour: '小时',
+            minute: '分钟',
+          },
+        },
+      },
+      loadFailed: '任务数据尚未加载成功，请刷新后重试',
       source: {
         label: '来源',
         isRequired: '来源不能为空',
@@ -1081,7 +1191,7 @@ export default {
         placeholder: '请查看左侧 ℹ️ 说明',
         tips: {
           title: '独立 Cron',
-          content: '后端需 >= 2.23.18。\n\n示例: 55 23 * * *\n\nNode 环境：填写后，这条同步配置会按此 cron 独立执行，不再跟随全局 cron；留空则继续跟随全局 cron。\n\n非 Node 环境：内置独立 cron 不生效，可自己使用任何定时请求的方式触发定时，例如快捷指令定时请求 GET https://sub.store/api/sync/artifact/name。若想独立定时，可关掉这条的同步开关，仅靠此请求触发。',
+          content: '后端需 >= 2.23.18。\n\n示例: 55 23 * * *\n\n填写后，这条同步配置会按此 cron 独立执行，不再跟随全局 cron；留空则继续跟随全局 cron。\n\nWorker 部署：由全局每分钟 Cron Trigger 驱动，到点才会真正同步。\nNode 部署：由内置调度器按 cron 独立执行。',
         },
       },
       includeUnsupportedProxy: {

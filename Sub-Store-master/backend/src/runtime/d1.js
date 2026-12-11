@@ -99,6 +99,35 @@ export async function initD1Storage($, db) {
     $.info(`[STORAGE] D1 storage loaded: ${rows.size} rows`);
 }
 
+// Reloads persisted rows from D1 into the in-memory OpenAPI caches.
+// Called at the start of each request so that every isolate sees the
+// latest data written by other isolates (D1 has no push invalidation).
+export async function reloadD1Storage($) {
+    if (!$.d1Store) return;
+    const rows = await $.d1Store.loadAll();
+    const cache = {};
+    const root = {};
+    for (const [rowKey, value] of rows) {
+        let parsed;
+        try {
+            parsed = JSON.parse(value);
+        } catch (e) {
+            $.error(`[STORAGE] Failed to parse row ${rowKey}: ${e.message ?? e}`);
+            continue;
+        }
+        if (rowKey.startsWith('#')) {
+            root[rowKey.slice(1)] = parsed;
+        } else {
+            cache[rowKey] = parsed;
+        }
+    }
+    $.cache = cache;
+    $.root = root;
+    $._dirtyRowKeys = new Set();
+    $._deletedRowKeys = new Set();
+    $._dirtyAllRows = false;
+}
+
 function rowKeyOf($, key, isRoot) {
     // mirrors OpenAPI.read/write: '#'-prefixed keys live in the root store
     return isRoot ? `#${key}` : key;

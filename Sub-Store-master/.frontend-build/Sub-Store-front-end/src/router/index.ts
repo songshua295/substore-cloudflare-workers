@@ -254,6 +254,16 @@ const router = createRouter({
             needNavBack: true,
           },
         },
+        {
+          path: '/settings/sync-platform/:id',
+          component: () => import('@/views/settings/SyncPlatformEditor.vue'),
+          meta: {
+            title: 'syncPlatformEditor',
+            needTabBar: false,
+            needNavBack: true,
+            hideSideBarInWideScreenNarrowMode: true,
+          },
+        },
         // {
         //   path: '/settings/theme',
         //   component: themeSetting,

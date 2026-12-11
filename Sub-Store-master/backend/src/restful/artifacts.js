@@ -21,10 +21,17 @@ import {
 import Gist from '@/utils/gist';
 import { archiveArtifact } from '@/utils/archive';
 import {
+    armArtifactInterval,
     normalizeArtifactCron,
+    normalizeArtifactSchedule,
     refreshArtifactCronJobs,
 } from '@/utils/artifact-cron';
 import { normalizeAgePublicKeyConfig } from '@/utils/age';
+import {
+    buildS3ObjectKey,
+    createS3SyncFromPlatform,
+} from '@/utils/s3';
+import { resolveArtifactPlatform } from '@/restful/platforms';
 
 const ARTIFACT_GIST_PLACEHOLDER_FILENAME = '.sub-store-placeholder';
 const ARTIFACT_GIST_PLACEHOLDER_CONTENT = [
@@ -143,6 +150,10 @@ function replaceArtifact(req, res) {
         const allArtifacts = req.body;
         allArtifacts.forEach(normalizeAgePublicKeyConfig);
         allArtifacts.forEach(normalizeArtifactCron);
+        allArtifacts.forEach((artifact) => {
+            normalizeArtifactPlatformFields(artifact);
+            normalizeArtifactSchedule(artifact);
+        });
         $.write(allArtifacts, ARTIFACTS_KEY);
         refreshArtifactCronJobs();
         success(res);
@@ -179,7 +190,7 @@ function createArtifact(req, res) {
     }
 }
 
-function updateArtifact(req, res) {
+async function updateArtifact(req, res) {
     let artifact = req.body;
     const allArtifacts = $.read(ARTIFACTS_KEY);
     let oldName = req.params.name;
@@ -202,8 +213,31 @@ function updateArtifact(req, res) {
             );
             return;
         }
+        if (
+            !validateArtifactPlatformReference(newArtifact) ||
+            !validateArtifactSyncPath(newArtifact)
+        ) {
+            failed(
+                res,
+                new RequestInvalidError(
+                    'INVALID_ARTIFACT_PLATFORM',
+                    `Artifact platform ${newArtifact.platformId} does not exist.`,
+                ),
+            );
+            return;
+        }
+        if (newArtifact.name !== oldName && findByName(allArtifacts, newArtifact.name)) {
+            failed(
+                res,
+                new RequestInvalidError(
+                    'DUPLICATE_KEY',
+                    `Artifact ${newArtifact.name} already exists.`,
+                ),
+            );
+            return;
+        }
         try {
-            normalizeArtifactCron(newArtifact);
+            normalizeArtifactSchedule(newArtifact, oldArtifact);
         } catch (error) {
             failed(res, error);
             return;
@@ -211,14 +245,27 @@ function updateArtifact(req, res) {
         updateByName(allArtifacts, oldName, newArtifact);
         $.write(allArtifacts, ARTIFACTS_KEY);
         refreshArtifactCronJobs();
-        success(res, newArtifact);
+
+        // 改名后清理旧远端文件（按旧名称/旧路径/旧平台）
+        let renameRemote = { attempted: false, status: 'not_attempted' };
+        if (newArtifact.name !== oldName) {
+            $.info(
+                `远程配置已改名：${oldName} → ${newArtifact.name}，清理旧远端文件`,
+            );
+            renameRemote = await deleteArtifactRemoteFile({
+                ...oldArtifact,
+                name: oldName,
+            });
+        }
+        success(res, { ...newArtifact, renameRemote });
     } else {
         failed(
             res,
-            new RequestInvalidError(
-                'DUPLICATE_KEY',
-                `Artifact ${oldName} already exists.`,
+            new ResourceNotFoundError(
+                'RESOURCE_NOT_FOUND',
+                `Artifact ${oldName} does not exist!`,
             ),
+            404,
         );
     }
 }
@@ -264,9 +311,18 @@ function createArtifactItem(artifact) {
             `Artifact name ${artifact.name} is invalid.`,
         );
     }
+    if (
+        !validateArtifactPlatformReference(artifact) ||
+        !validateArtifactSyncPath(artifact)
+    ) {
+        throw new RequestInvalidError(
+            'INVALID_ARTIFACT_PLATFORM',
+            `Artifact platform ${artifact.platformId} does not exist.`,
+        );
+    }
 
     $.info(`正在创建远程配置：${artifact.name}`);
-    normalizeArtifactCron(artifact);
+    normalizeArtifactSchedule(artifact);
     const allArtifacts = $.read(ARTIFACTS_KEY);
     if (findByName(allArtifacts, artifact.name)) {
         throw new RequestInvalidError(
@@ -280,6 +336,95 @@ function createArtifactItem(artifact) {
     return artifact;
 }
 
+function validateArtifactPlatformReference(artifact) {
+    const platformId = `${artifact?.platformId ?? ''}`.trim();
+    if (!platformId) {
+        delete artifact.platformId;
+        return true;
+    }
+    artifact.platformId = platformId;
+    return Boolean(resolveArtifactPlatform(artifact));
+}
+
+function validateArtifactSyncPath(artifact) {
+    const syncPath = `${artifact?.syncPath ?? ''}`
+        .trim()
+        .replace(/^\/+|\/+$/g, '');
+    if (syncPath) artifact.syncPath = syncPath;
+    else delete artifact.syncPath;
+    return true;
+}
+
+function normalizeArtifactPlatformFields(artifact) {
+    validateArtifactPlatformReference(artifact);
+    validateArtifactSyncPath(artifact);
+}
+
+function hasArtifactRemoteFile(artifact) {
+    return Boolean(
+        artifact?.url || (artifact?.updated && artifact?.upload !== false),
+    );
+}
+
+function platformToGistConfig(platform) {
+    return {
+        gistToken: platform.gistToken,
+        syncPlatform: platform.syncPlatform || 'github',
+        key: platform.gistRepository || ARTIFACT_REPOSITORY_KEY,
+    };
+}
+
+// 删除任务的远端文件：S3 平台删对象，Gist 平台删文件（带占位保护），未指定平台走全局设置
+async function deleteArtifactRemoteFile(artifact) {
+    const name = artifact?.name;
+    const remote = { attempted: false, status: 'not_attempted' };
+    if (!hasArtifactRemoteFile(artifact)) return remote;
+    const platform = resolveArtifactPlatform(artifact);
+    remote.attempted = true;
+    if (platform?.type === 's3') {
+        try {
+            const s3 = createS3SyncFromPlatform(platform);
+            const key = buildS3ObjectKey({
+                syncPath: artifact.syncPath,
+                name,
+            });
+            await s3.deleteObject(key);
+            remote.status = 'deleted';
+        } catch (error) {
+            remote.status = 'failed';
+            remote.message = `${error.message ?? error}`;
+            $.error(`删除 S3 对象 ${name} 失败: ${error?.message ?? error}`);
+        }
+        return remote;
+    }
+    try {
+        const files = {};
+        const encoded = encodeURIComponent(name);
+        files[encoded] = { content: '' };
+        if (encoded !== name) {
+            files[name] = { content: '' };
+        }
+        const resp = await syncToGist(
+            files,
+            {},
+            platform ? platformToGistConfig(platform) : undefined,
+        );
+        const fallback = resp.subStoreUploadMeta?.emptyFileFallback;
+        remote.status =
+            fallback?.status === 'created' || fallback?.status === 'retained'
+                ? 'placeholder_retained'
+                : 'deleted';
+        if (fallback?.filename) {
+            remote.placeholderFilename = fallback.filename;
+        }
+    } catch (error) {
+        remote.status = 'failed';
+        remote.message = `${error.message ?? error}`;
+        $.error(`Function syncToGist: ${name} : ${error}`);
+    }
+    return remote;
+}
+
 async function deleteArtifactItem(name) {
     const allArtifacts = $.read(ARTIFACTS_KEY);
     const artifact = findByName(allArtifacts, name);
@@ -289,38 +434,7 @@ async function deleteArtifactItem(name) {
             `Artifact ${name} does not exist!`,
         );
     }
-    const remote = {
-        attempted: false,
-        status: 'not_attempted',
-    };
-    if (artifact.url || (artifact.updated && artifact.upload !== false)) {
-        const files = {};
-        files[encodeURIComponent(artifact.name)] = {
-            content: '',
-        };
-        if (encodeURIComponent(artifact.name) !== artifact.name) {
-            files[artifact.name] = {
-                content: '',
-            };
-        }
-        remote.attempted = true;
-        try {
-            const resp = await syncToGist(files);
-            const fallback = resp.subStoreUploadMeta?.emptyFileFallback;
-            remote.status =
-                fallback?.status === 'created' ||
-                fallback?.status === 'retained'
-                    ? 'placeholder_retained'
-                    : 'deleted';
-            if (fallback?.filename) {
-                remote.placeholderFilename = fallback.filename;
-            }
-        } catch (error) {
-            remote.status = 'failed';
-            remote.message = `${error.message ?? error}`;
-            $.error(`Function syncToGist: ${name} : ${error}`);
-        }
-    }
+    const remote = await deleteArtifactRemoteFile(artifact);
     deleteByName(allArtifacts, name);
     $.write(allArtifacts, ARTIFACTS_KEY);
     refreshArtifactCronJobs();
@@ -354,10 +468,21 @@ function getArtifactGistEmptyFileFallback() {
     };
 }
 
-async function syncToGist(files, options = {}) {
-    const { gistToken, syncPlatform } = $.read(SETTINGS_KEY) || {};
+async function syncToGist(files, options = {}, platformConfig) {
+    let gistToken;
+    let syncPlatform;
+    let repositoryKey = ARTIFACT_REPOSITORY_KEY;
+    if (platformConfig?.gistToken) {
+        gistToken = platformConfig.gistToken;
+        syncPlatform = platformConfig.syncPlatform || 'github';
+        repositoryKey = platformConfig.key || repositoryKey;
+    } else {
+        const settings = $.read(SETTINGS_KEY) || {};
+        gistToken = settings.gistToken;
+        syncPlatform = settings.syncPlatform;
+    }
     if (!gistToken) {
-        return Promise.reject('未设置 GitHub Token！');
+        return Promise.reject('未设置 Gist Token！');
     }
     const uploadSummary = summarizeGistUploadFiles(files);
     $.info(
@@ -369,7 +494,7 @@ async function syncToGist(files, options = {}) {
     );
     const manager = new Gist({
         token: gistToken,
-        key: ARTIFACT_REPOSITORY_KEY,
+        key: repositoryKey,
         syncPlatform,
     });
     let res;
@@ -396,6 +521,9 @@ async function syncToGist(files, options = {}) {
         body = JSON.parse(res.body);
         // eslint-disable-next-line no-empty
     } catch (e) {}
+
+    // 平台级 Gist 不改写全局仓库状态
+    if (platformConfig?.gistToken) return res;
 
     const url = body?.html_url ?? body?.web_url;
     const settings = $.read(SETTINGS_KEY) || {};
@@ -449,3 +577,8 @@ function formatBytes(size) {
 
 export { syncToGist, normalizeArtifactSyncBatchSize };
 export { createArtifactItem, deleteArtifactItem };
+export {
+    deleteArtifactRemoteFile,
+    hasArtifactRemoteFile,
+    platformToGistConfig,
+};

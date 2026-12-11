@@ -60,10 +60,42 @@
             input-align="right"
             class="nut-input-text"
             :placeholder="$t(`syncPage.addArtForm.name.placeholder`)"
-            :disabled="isEditMode"
             v-model.trim="form.name"
-            @click="onClickNameInput"
             @blur="customerBlurValidate('name')"
+            type="text"
+          />
+        </nut-form-item>
+
+        <nut-form-item
+          :label="$t(`syncPage.addArtForm.platformId.label`)"
+          prop="platformId"
+          v-if="platformIdOptions.length > 0"
+        >
+          <nut-radiogroup
+            direction="horizontal"
+            v-model="form.platformId"
+            class="artifact-radio-group platform-id-radio-group"
+          >
+            <nut-radio label="">
+              {{ $t(`syncPage.addArtForm.platformId.default`) }}
+            </nut-radio>
+            <nut-radio v-for="platform in platformIdOptions" :key="platform.id" :label="platform.id">
+              {{ platform.label }}
+            </nut-radio>
+          </nut-radiogroup>
+        </nut-form-item>
+
+        <nut-form-item
+          :label="$t(`syncPage.addArtForm.syncPath.label`)"
+          prop="syncPath"
+          v-if="selectedPlatformType === 's3'"
+        >
+          <nut-input
+            :border="false"
+            input-align="right"
+            class="nut-input-text"
+            :placeholder="$t(`syncPage.addArtForm.syncPath.placeholder`)"
+            v-model.trim="form.syncPath"
             type="text"
           />
         </nut-form-item>
@@ -200,24 +232,6 @@
           </div>
         </nut-form-item>
 
-        <nut-form-item class="cron-wrapper" prop="cron">
-          <template #label>
-            <div class="form-label-with-tips" @click="cronTips">
-              <p>{{ $t(`syncPage.addArtForm.cron.label`) }}</p>
-              <nut-icon name="tips"></nut-icon>
-            </div>
-          </template>
-          <nut-input
-            :border="false"
-            input-align="right"
-            class="nut-input-text"
-            :placeholder="$t(`syncPage.addArtForm.cron.placeholder`)"
-            v-model.trim="form.cron"
-            :disabled="isCronInputDisabled"
-            type="text"
-          />
-        </nut-form-item>
-
         <template
           v-if="
             sourceInput &&
@@ -276,6 +290,68 @@
             </nut-radiogroup>
           </nut-form-item>
         </template>
+
+        <nut-form-item class="schedule-wrapper" prop="cron">
+          <template #label>
+            <div class="form-label-with-tips" @click="scheduleTips">
+              <p>{{ $t(`syncPage.addArtForm.schedule.label`) }}</p>
+              <nut-icon name="tips"></nut-icon>
+            </div>
+          </template>
+          <div class="schedule-control">
+            <nut-radiogroup
+              direction="horizontal"
+              v-model="scheduleMode"
+              class="schedule-mode-radio-group"
+            >
+              <nut-radio label="none">
+                {{ $t(`syncPage.addArtForm.schedule.mode.none`) }}
+              </nut-radio>
+              <nut-radio label="interval">
+                {{ $t(`syncPage.addArtForm.schedule.mode.interval`) }}
+              </nut-radio>
+              <nut-radio label="cron">
+                {{ $t(`syncPage.addArtForm.schedule.mode.cron`) }}
+              </nut-radio>
+            </nut-radiogroup>
+
+            <div v-if="scheduleMode === 'interval'" class="schedule-interval-row">
+              <nut-input
+                :border="false"
+                input-align="right"
+                class="nut-input-text schedule-interval-input"
+                v-model.trim="intervalValue"
+                :placeholder="$t(`syncPage.addArtForm.schedule.interval.placeholder`)"
+                type="number"
+              />
+              <nut-radiogroup
+                direction="horizontal"
+                v-model="intervalUnit"
+                class="schedule-unit-radio-group"
+              >
+                <nut-radio label="day">
+                  {{ $t(`syncPage.addArtForm.schedule.interval.unit.day`) }}
+                </nut-radio>
+                <nut-radio label="hour">
+                  {{ $t(`syncPage.addArtForm.schedule.interval.unit.hour`) }}
+                </nut-radio>
+                <nut-radio label="minute">
+                  {{ $t(`syncPage.addArtForm.schedule.interval.unit.minute`) }}
+                </nut-radio>
+              </nut-radiogroup>
+            </div>
+
+            <nut-input
+              v-if="scheduleMode === 'cron'"
+              :border="false"
+              input-align="right"
+              class="nut-input-text"
+              :placeholder="$t(`syncPage.addArtForm.cron.placeholder`)"
+              v-model.trim="form.cron"
+              type="text"
+            />
+          </div>
+        </nut-form-item>
         </div>
       </nut-form>
     </div>
@@ -324,10 +400,10 @@ import IconPopup from "@/views/icon/IconPopup.vue";
 import { useAppNotifyStore } from "@/store/appNotify";
 import { useArtifactsStore } from "@/store/artifacts";
 import { useGlobalStore } from "@/store/global";
+import { usePlatformStore } from "@/store/platforms";
 import { useSettingsStore } from "@/store/settings";
 import { useSubsStore } from "@/store/subs";
 import { useSystemStore } from "@/store/system";
-import { useBackend } from "@/hooks/useBackend";
 import { resolveArtifactIcon } from "@/utils/artifactIcon";
 import {
   getEditorActiveTab,
@@ -350,6 +426,8 @@ const SYNC_EDITOR_TABS = ["display", "content"] as const;
 type SyncEditorTab = (typeof SYNC_EDITOR_TABS)[number];
 const SYNC_EDITOR_PROP_TO_TAB: Partial<Record<string, SyncEditorTab>> = {
   name: "display",
+  platformId: "display",
+  syncPath: "display",
   displayName: "display",
   remark: "display",
   tag: "display",
@@ -363,12 +441,12 @@ const SYNC_EDITOR_PROP_TO_TAB: Partial<Record<string, SyncEditorTab>> = {
 const configName = route.params.id as string;
 
 const artifactsStore = useArtifactsStore();
+const platformStore = usePlatformStore();
 const subsStore = useSubsStore();
 const globalStore = useGlobalStore();
 const systemStore = useSystemStore();
 const settingsStore = useSettingsStore();
 const { showNotify } = useAppNotifyStore();
-const { env } = useBackend();
 const { bottomSafeArea } = storeToRefs(globalStore);
 const { navBarHeight } = storeToRefs(systemStore);
 const { appearanceSetting, githubProxy, githubProxyRegex } = storeToRefs(settingsStore);
@@ -427,8 +505,27 @@ const sourceInput = ref("");
 const sourceModel = ref<string[]>([]);
 const tagPopupVisible = ref(false);
 const iconPopupVisible = ref(false);
-const isCronInputDisabled = computed(() => {
-  return Boolean(env.value?.backend && env.value.backend !== "Node");
+
+const scheduleMode = ref<"none" | "interval" | "cron">("none");
+const intervalValue = ref("");
+const intervalUnit = ref<"day" | "hour" | "minute">("day");
+const INTERVAL_UNIT_MINUTES: Record<"day" | "hour" | "minute", number> = {
+  day: 1440,
+  hour: 60,
+  minute: 1,
+};
+
+const platformIdOptions = computed(() =>
+  platformStore.platforms.map(platform => ({
+    id: platform.id,
+    label: platform.label || platform.id,
+  }))
+);
+const selectedPlatformType = computed(() => {
+  const platform = platformStore.platforms.find(
+    item => item.id === form.platformId
+  );
+  return platform?.type ?? "";
 });
 
 const githubUrlRewriter = computed(() => {
@@ -451,6 +548,8 @@ const form = reactive<any>({
   platform: "Stash",
   sync: false,
   cron: "",
+  platformId: "",
+  syncPath: "",
   upload: true,
   includeUnsupportedProxy: false,
   prettyYaml: false,
@@ -586,6 +685,26 @@ watchEffect(() => {
   form.platform = sourceData.platform || "Stash";
   form.sync = sourceData.sync ?? false;
   form.cron = sourceData.cron || "";
+  form.platformId = sourceData.platformId || "";
+  form.syncPath = sourceData.syncPath || "";
+  if (Number(sourceData.syncInterval) > 0) {
+    const minutes = Number(sourceData.syncInterval);
+    scheduleMode.value = "interval";
+    if (minutes % 1440 === 0) {
+      intervalValue.value = String(minutes / 1440);
+      intervalUnit.value = "day";
+    } else if (minutes % 60 === 0) {
+      intervalValue.value = String(minutes / 60);
+      intervalUnit.value = "hour";
+    } else {
+      intervalValue.value = String(minutes);
+      intervalUnit.value = "minute";
+    }
+  } else if (form.cron) {
+    scheduleMode.value = "cron";
+  } else {
+    scheduleMode.value = "none";
+  }
   form.upload = sourceData.upload !== false;
   form.includeUnsupportedProxy = sourceData.includeUnsupportedProxy ?? false;
   form.prettyYaml = sourceData.prettyYaml ?? false;
@@ -610,12 +729,6 @@ onMounted(async () => {
   }
   fetchReady.value = true;
 });
-
-const onClickNameInput = () => {
-  if (isEditMode.value) {
-    Toast.warn("同步配置的名称不支持修改", { duration: 1000 });
-  }
-};
 
 const showIconPopup = () => {
   iconPopupVisible.value = true;
@@ -642,10 +755,10 @@ const uploadTips = () => {
   });
 };
 
-const cronTips = () => {
+const scheduleTips = () => {
   Dialog({
-    title: t("syncPage.addArtForm.cron.tips.title"),
-    content: t("syncPage.addArtForm.cron.tips.content"),
+    title: t("syncPage.addArtForm.schedule.tips.title"),
+    content: t("syncPage.addArtForm.schedule.tips.content"),
     popClass: "auto-dialog",
     noCancelBtn: true,
     okText: t("specificWord.confirm"),
@@ -688,12 +801,10 @@ const nameValidator = (value: string): Promise<boolean> => {
 const duplicateNameValidator = (value: string): Promise<boolean> => {
   const name = value ?? form.name;
   return new Promise(resolve => {
-    if (isEditMode.value) {
-      resolve(true);
-      return;
-    }
     const duplicate = artifactsStore.artifacts.find(
-      artifact => artifact.name === name
+      artifact =>
+        artifact.name === name &&
+        (!isEditMode.value || artifact.name !== configName)
     );
     resolve(!duplicate);
   });
@@ -708,6 +819,18 @@ const submit = () => {
     showNotify({
       type: "success",
       title: "请勿重复点击...",
+    });
+    return;
+  }
+
+  // 防止远端数据未加载（或加载失败）时用空表单覆盖已有任务
+  if (
+    isEditMode.value &&
+    !artifactsStore.artifacts.some(item => item.name === configName)
+  ) {
+    showNotify({
+      type: "danger",
+      title: t("syncPage.addArtForm.loadFailed"),
     });
     return;
   }
@@ -755,6 +878,44 @@ const submit = () => {
     ];
     data["display-name"] = data.displayName;
     data.cron = `${data.cron || ""}`.trim();
+
+    // 定时同步：间隔 / Cron / 关闭
+    let scheduleValid = true;
+    if (scheduleMode.value === "interval") {
+      const value = Number(intervalValue.value);
+      if (!Number.isFinite(value) || value <= 0) {
+        scheduleValid = false;
+        Toast.fail(t("syncPage.addArtForm.schedule.interval.invalid"), {
+          duration: 2000,
+        });
+      } else {
+        data.syncInterval = value * INTERVAL_UNIT_MINUTES[intervalUnit.value];
+        data.cron = "";
+        data.nextRunAt = null;
+      }
+    } else if (scheduleMode.value === "cron") {
+      if (!data.cron) {
+        scheduleValid = false;
+        Toast.fail(t("syncPage.addArtForm.schedule.cronRequired"), {
+          duration: 2000,
+        });
+      } else {
+        data.syncInterval = null;
+        data.nextRunAt = null;
+      }
+    } else {
+      data.cron = "";
+      data.syncInterval = null;
+      data.nextRunAt = null;
+    }
+    if (!scheduleValid) {
+      isSubmitting.value = false;
+      return;
+    }
+    if (!isEditMode.value) {
+      delete data.syncInterval;
+      delete data.nextRunAt;
+    }
 
     Toast.loading(t("syncPage.addArtForm.submitLoading"), {
       cover: true,
@@ -837,6 +998,66 @@ const submit = () => {
       .nut-input-right-icon {
         margin-left: 10px;
       }
+    }
+  }
+
+  // 编辑框加边框/圆角/底色，明确可点击区域
+  :deep(.nut-input-text:not(.source-input)),
+  :deep(.nut-textarea.nut-input-text) {
+    background: var(--card-color);
+    border: 1px solid var(--divider-color);
+    border-radius: 10px;
+    padding: 2px 10px;
+    transition:
+      border-color 0.2s ease,
+      background-color 0.2s ease;
+
+    &:focus-within {
+      border-color: var(--primary-color);
+    }
+
+    &.nut-input-disabled {
+      opacity: 0.6;
+    }
+  }
+
+  .schedule-wrapper {
+    .schedule-control {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+
+      .schedule-mode-radio-group,
+      .schedule-unit-radio-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+
+        .nut-radio {
+          margin: 4px 0;
+        }
+      }
+
+      .schedule-interval-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+
+        .schedule-interval-input {
+          width: 120px;
+          flex-shrink: 0;
+        }
+      }
+    }
+  }
+
+  :deep(.platform-id-radio-group) {
+    grid-template-columns: 1fr;
+
+    .nut-radio {
+      margin: 8px 0 0 0;
     }
   }
 

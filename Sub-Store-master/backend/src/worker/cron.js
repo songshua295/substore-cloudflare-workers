@@ -6,10 +6,7 @@ import {
     syncArtifactItem,
 } from '@/restful/sync';
 import { gistBackupAction } from '@/restful/miscs';
-import {
-    getArtifactCron,
-    formatArtifactLogName,
-} from '@/utils/artifact-cron';
+import { getArtifactCron, getArtifactIntervalMinutes, formatArtifactLogName, armArtifactInterval } from '@/utils/artifact-cron';
 import { cronMatches } from '@/utils/cron-parser';
 import { downloadFileBuffer } from '@/utils/download';
 import { getWorkerConfig } from '@/worker/config';
@@ -97,11 +94,23 @@ export async function runWorkerCron() {
         );
     }
 
-    // per-artifact cron
+    // per-artifact schedule: 间隔（x天/x小时/x分钟，靠 nextRunAt 到期触发）或独立 cron
     const storedArtifacts = $.read(ARTIFACTS_KEY);
     const artifacts = Array.isArray(storedArtifacts) ? storedArtifacts : [];
     for (const artifact of artifacts) {
         if (!artifact?.sync || !artifact.source) continue;
+        const interval = getArtifactIntervalMinutes(artifact);
+        if (interval > 0) {
+            const nextRunAt = Number(artifact.nextRunAt) || 0;
+            if (now.getTime() < nextRunAt) continue;
+            await runCronTask(
+                `[ARTIFACT INTERVAL] ${formatArtifactLogName(artifact)} every ${interval}m`,
+                () => syncArtifactItem(artifact.name),
+            );
+            // 无论成败都重新武装，避免失败后每分钟重试
+            armArtifactInterval(artifact.name, interval, now.getTime());
+            continue;
+        }
         const cron = getArtifactCron(artifact);
         if (!cron || !cronMatches(cron, now)) continue;
         await runCronTask(

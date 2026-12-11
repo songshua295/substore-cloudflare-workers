@@ -24,6 +24,7 @@
   "dependencies": {
     "@maxmind/geoip2-node": "^5.0.0",
     "age-encryption": "^0.3.0",
+    "aws4fetch": "^1.0.20",
     "body-parser": "^1.20.9",
     "buffer": "^6.0.3",
     "connect-history-api-fallback": "^2.0.0",

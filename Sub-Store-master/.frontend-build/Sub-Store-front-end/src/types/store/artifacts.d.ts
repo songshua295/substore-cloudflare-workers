@@ -33,6 +33,10 @@ interface Artifact {
   tag?: string[];
   sync?: boolean;
   cron?: string;
+  syncInterval?: number;
+  nextRunAt?: number;
+  platformId?: string;
+  syncPath?: string;
   upload?: boolean;
   includeUnsupportedProxy?: boolean;
   prettyYaml?: boolean;
@@ -53,10 +57,43 @@ interface ArtifactForm {
   tag?: string[];
   sync?: boolean;
   cron?: string;
+  syncInterval?: number;
+  nextRunAt?: number;
+  platformId?: string;
+  syncPath?: string;
   upload?: boolean;
   includeUnsupportedProxy?: boolean;
   prettyYaml?: boolean;
   'age-public-key'?: string;
   updated?: number;
   url?: string;
+}
+
+type SyncPlatformType = 'gist' | 's3';
+
+interface S3PlatformConfig {
+  endpoint?: string;
+  region?: string;
+  bucket?: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  pathStyle?: boolean;
+  publicBaseUrl?: string;
+}
+
+interface SyncPlatform {
+  id: string;
+  label?: string;
+  type: SyncPlatformType;
+  gistToken?: string;
+  syncPlatform?: 'github' | 'gitlab';
+  gistRepository?: string;
+  s3?: S3PlatformConfig;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+interface SyncPlatformStoreState {
+  platforms: SyncPlatform[];
+  fetched: boolean;
 }

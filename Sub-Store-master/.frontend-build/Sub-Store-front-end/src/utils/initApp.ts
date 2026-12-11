@@ -3,6 +3,7 @@ import i18n from "@/locales";
 import { useAppNotifyStore } from "@/store/appNotify";
 import { useArtifactsStore } from "@/store/artifacts";
 import { useGlobalStore } from "@/store/global";
+import { usePlatformStore } from "@/store/platforms";
 import { useSettingsStore } from "@/store/settings";
 import { useSubsStore } from "@/store/subs";
 // import { Toast } from '@nutui/nutui';
@@ -16,6 +17,7 @@ export const initStores = async (
   const globalStore = useGlobalStore();
   const subsStore = useSubsStore();
   const artifactsStore = useArtifactsStore();
+  const platformStore = usePlatformStore();
   const settingsStore = useSettingsStore();
 
   const { t } = i18n.global;
@@ -70,6 +72,7 @@ export const initStores = async (
     await subsStore.fetchSubsData();
     await new Promise((resolve) => setTimeout(resolve, 50));
     await artifactsStore.fetchArtifactsData();
+    await platformStore.fetchPlatforms();
     await settingsStore.fetchSettings();
     await settingsStore.syncLocalAppearanceSetting();
 

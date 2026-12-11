@@ -118,6 +118,40 @@
           </div>
         </div>
 
+        <div class="platform-bar">
+          <div class="platform-bar-header">
+            <span class="platform-bar-title">
+              {{ $t(`syncPage.platformSection.title`) }}
+            </span>
+            <button type="button" class="platform-add-btn" @click="onClickAddPlatform">
+              <font-awesome-icon icon="fa-solid fa-plus" />
+              <span>{{ $t(`syncPage.platformSection.add`) }}</span>
+            </button>
+          </div>
+          <div class="platform-chips" v-if="platforms.length > 0">
+            <button
+              v-for="platform in platforms"
+              :key="platform.id"
+              type="button"
+              class="platform-chip"
+              @click="onClickEditPlatform(platform)"
+            >
+              <span class="platform-chip-label">
+                {{ platform.label || platform.id }}
+              </span>
+              <span class="platform-chip-meta">
+                {{ platform.type.toUpperCase() }}
+                <template v-if="platformUsageCount(platform.id) > 0">
+                  · {{ platformUsageCount(platform.id) }}
+                </template>
+              </span>
+            </button>
+          </div>
+          <p v-else class="platform-empty-tip">
+            {{ $t(`syncPage.platformSection.empty`) }}
+          </p>
+        </div>
+
         <div v-if="artifacts.length > 0">
           <draggable
             class="sync-draggable-list"
@@ -208,6 +242,7 @@
 <script lang="ts" setup>
 import ArtifactsListItem from "@/components/ArtifactsListItem.vue";
 import { useArtifactsStore } from "@/store/artifacts";
+import { usePlatformStore } from "@/store/platforms";
 import { storeToRefs } from "pinia";
 import { useGlobalStore } from "@/store/global";
 import { ref, computed, toRaw, onMounted, watch } from "vue";
@@ -234,6 +269,7 @@ const subsApi = useSubsApi();
 const router = useRouter();
 const globalStore = useGlobalStore();
 const artifactsStore = useArtifactsStore();
+const platformStore = usePlatformStore();
 const settingsStore = useSettingsStore();
 const systemStore = useSystemStore();
 const methodStore = useMethodStore();
@@ -248,6 +284,7 @@ const {
   // showFloatingRefreshButton,
 } = storeToRefs(globalStore);
 const { artifacts } = storeToRefs(artifactsStore);
+const { platforms } = storeToRefs(platformStore);
 const { navBarHeight } = storeToRefs(systemStore);
 const isDualColumnMode = computed(() => {
   return effectiveListViewMode.value === "dual-column";
@@ -419,6 +456,18 @@ const onClickEdit = (artifact: Artifact) => {
   router.push(`/edit/sync/${artifact.name}`);
 };
 
+const platformUsageCount = (platformId: string) => {
+  return artifacts.value.filter(item => item.platformId === platformId).length;
+};
+
+const onClickAddPlatform = () => {
+  router.push("/settings/sync-platform/UNTITLED");
+};
+
+const onClickEditPlatform = (platform: SyncPlatform) => {
+  router.push(`/settings/sync-platform/${encodeURIComponent(platform.id)}`);
+};
+
 const as = ref(false);
 
 const onTa = () => {
@@ -565,7 +614,6 @@ const filteredArtifacts = useFilteredDraggableList(artifacts, shouldShowElement)
   margin-top: 0px;
   display: flex;
   justify-content: space-between;
-
   .sync-title-main {
     min-width: 0;
     flex: 1;
@@ -604,6 +652,83 @@ const filteredArtifacts = useFilteredDraggableList(artifacts, shouldShowElement)
     .btn:not(:last-child) {
       margin-right: 8px;
     }
+  }
+}
+
+.platform-bar {
+  margin: 0 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--divider-color);
+  border-radius: var(--item-card-radios, 12px);
+  background: var(--card-color);
+
+  .platform-bar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .platform-bar-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: var(--comment-text-color);
+  }
+
+  .platform-add-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: none;
+    background: transparent;
+    color: var(--primary-color);
+    font-size: 12px;
+    padding: 2px 4px;
+    cursor: pointer;
+
+    svg {
+      width: 11px;
+      height: 11px;
+    }
+  }
+
+  .platform-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .platform-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    border: 1px solid var(--divider-color);
+    border-radius: 999px;
+    background: var(--background-color);
+    padding: 5px 12px;
+    cursor: pointer;
+
+    .platform-chip-label {
+      font-size: 13px;
+      color: var(--second-text-color);
+      font-weight: 600;
+    }
+
+    .platform-chip-meta {
+      font-size: 10px;
+      color: var(--comment-text-color);
+    }
+
+    &:hover {
+      border-color: var(--primary-color);
+    }
+  }
+
+  .platform-empty-tip {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--comment-text-color);
   }
 }
 

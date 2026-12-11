@@ -1,6 +1,7 @@
 import $ from '@/core/app';
 import { ARTIFACTS_KEY } from '@/constants';
 import { RequestInvalidError } from '@/restful/errors';
+import { findByName } from '@/utils/database';
 import { validateCron } from '@/utils/cron-parser';
 
 const artifactCronJobs = new Map();
@@ -32,7 +33,59 @@ function formatArtifactLogName(artifact) {
 }
 
 function shouldSyncArtifactInGlobalCron(artifact) {
-    return !hasArtifactCron(artifact);
+    return !hasArtifactSchedule(artifact);
+}
+
+function getArtifactIntervalMinutes(artifact) {
+    const interval = Number(artifact?.syncInterval);
+    if (!Number.isFinite(interval) || interval <= 0) return 0;
+    return interval;
+}
+
+function hasArtifactSchedule(artifact) {
+    return hasArtifactCron(artifact) || getArtifactIntervalMinutes(artifact) > 0;
+}
+
+// 校验并规范化任务的定时设置（独立 cron / 间隔分钟数 + 下次执行时间）。
+// 间隔变化或首次设置时，nextRunAt 重置为「现在 + 间隔」；间隔未变则保留原计划。
+function normalizeArtifactSchedule(artifact, oldArtifact) {
+    if (!artifact || typeof artifact !== 'object') return artifact;
+
+    normalizeArtifactCron(artifact);
+
+    const raw = artifact.syncInterval;
+    if (raw == null || raw === '') {
+        delete artifact.syncInterval;
+        delete artifact.nextRunAt;
+        return artifact;
+    }
+    const interval = Number(raw);
+    if (!Number.isFinite(interval) || interval <= 0) {
+        throw new RequestInvalidError(
+            'INVALID_ARTIFACT_SCHEDULE',
+            `Artifact sync interval ${raw} is invalid.`,
+        );
+    }
+
+    const oldInterval = getArtifactIntervalMinutes(oldArtifact);
+    const oldNextRunAt = Number(oldArtifact?.nextRunAt) || 0;
+    artifact.syncInterval = interval;
+    if (oldInterval === interval && oldNextRunAt > 0) {
+        artifact.nextRunAt = oldNextRunAt;
+    } else {
+        artifact.nextRunAt = new Date().getTime() + interval * 60 * 1000;
+    }
+    return artifact;
+}
+
+// 执行后重新武装间隔任务的下次执行时间（成功失败都武装，避免热循环）
+function armArtifactInterval(name, intervalMinutes, now = Date.now()) {
+    const allArtifacts = $.read(ARTIFACTS_KEY);
+    const current = findByName(allArtifacts, name);
+    if (!current) return null;
+    current.nextRunAt = now + intervalMinutes * 60 * 1000;
+    $.write(allArtifacts, ARTIFACTS_KEY);
+    return current;
 }
 
 function validateArtifactCron(cron) {
@@ -142,11 +195,15 @@ function startArtifactCronJobs(handler) {
 }
 
 export {
+    armArtifactInterval,
     formatArtifactLogName,
     getArtifactDisplayName,
     getArtifactCron,
+    getArtifactIntervalMinutes,
     hasArtifactCron,
+    hasArtifactSchedule,
     normalizeArtifactCron,
+    normalizeArtifactSchedule,
     refreshArtifactCronJobs,
     runArtifactCron,
     shouldSyncArtifactInGlobalCron,

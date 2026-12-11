@@ -17,6 +17,7 @@ import { createFrontendStaticMiddleware } from '@/utils/frontend-static';
 import registerSubscriptionRoutes from './subscriptions';
 import registerCollectionRoutes from './collections';
 import registerArtifactRoutes from './artifacts';
+import registerPlatformRoutes from './platforms';
 import registerFileRoutes from './file';
 import registerTokenRoutes from './token';
 import registerArchiveRoutes from './archives';
@@ -140,6 +141,7 @@ export default function serve() {
     registerSortingRoutes($app);
     registerSettingRoutes($app);
     registerArtifactRoutes($app);
+    registerPlatformRoutes($app);
     registerFileRoutes($app);
     registerTokenRoutes($app);
     registerArchiveRoutes($app);

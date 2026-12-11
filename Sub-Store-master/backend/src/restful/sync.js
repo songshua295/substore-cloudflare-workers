@@ -19,8 +19,14 @@ import { ProxyUtils } from '@/core/proxy-utils';
 import { RuleUtils } from '@/core/rule-utils';
 import {
     normalizeArtifactSyncBatchSize,
+    platformToGistConfig,
     syncToGist,
 } from '@/restful/artifacts';
+import { resolveArtifactPlatform } from '@/restful/platforms';
+import {
+    buildS3ObjectKey,
+    createS3SyncFromPlatform,
+} from '@/utils/s3';
 import {
     buildEmptySubscriptionOutput,
     handleIgnoreFailedRemoteSubError,
@@ -1055,7 +1061,13 @@ function patchArtifactSyncResult(name, patcher) {
     return nextArtifact;
 }
 
-async function uploadArtifactBatches({ allArtifacts, files, valid, invalid }) {
+async function uploadArtifactBatches({
+    allArtifacts,
+    files,
+    valid,
+    invalid,
+    platform,
+}) {
     const settings = $.read(SETTINGS_KEY) || {};
     const batchSize = normalizeArtifactSyncBatchSize(
         settings.artifactSyncBatchSize,
@@ -1091,7 +1103,11 @@ async function uploadArtifactBatches({ allArtifacts, files, valid, invalid }) {
                     batches.length
                 } 批同步配置: ${batchNames.join(', ')}`,
             );
-            const resp = await syncToGist(batchFiles);
+            const resp = await syncToGist(
+                batchFiles,
+                {},
+                platform ? platformToGistConfig(platform) : undefined,
+            );
             const body = JSON.parse(resp.body);
             logUploadResponse(body);
 
@@ -1143,12 +1159,21 @@ function shouldSyncArtifact(artifact, { skipCronArtifacts = false } = {}) {
 async function syncArtifacts(options = {}) {
     $.info('开始同步所有远程配置...');
     const allArtifacts = $.read(ARTIFACTS_KEY);
-    const files = {};
 
     try {
         const valid = [];
         const invalid = [];
         const producedWithoutUpload = [];
+        const uploaded = [];
+        // Gist 类目标按平台分组批量上传；S3 平台逐个上传对象
+        const gistGroups = new Map();
+        const getGistGroup = (platform) => {
+            const key = platform ? `gist:${platform.id}` : 'legacy';
+            if (!gistGroups.has(key)) {
+                gistGroups.set(key, { platform, files: {} });
+            }
+            return gistGroups.get(key);
+        };
         const allSubs = $.read(SUBS_KEY);
         const allCols = $.read(COLLECTIONS_KEY);
         const subNames = [];
@@ -1226,10 +1251,30 @@ async function syncArtifacts(options = {}) {
                         //     throw new Error('该配置的结果为空 不进行上传');
 
                         if (shouldUploadArtifact(artifact)) {
-                            files[encodeURIComponent(artifact.name)] = {
-                                content: output,
-                            };
-                            valid.push(artifact.name);
+                            const platform = resolveArtifactPlatform(artifact);
+                            if (platform?.type === 's3') {
+                                const s3 = createS3SyncFromPlatform(platform);
+                                const key = buildS3ObjectKey({
+                                    syncPath: artifact.syncPath,
+                                    name: artifact.name,
+                                });
+                                $.info(
+                                    `正在上传配置到 S3: ${platform.s3?.bucket}/${key}`,
+                                );
+                                await s3.putObject(key, output);
+                                artifact.updated = new Date().getTime();
+                                artifact.url = s3.objectUrl(
+                                    key,
+                                    platform.s3?.publicBaseUrl,
+                                );
+                                uploaded.push(artifact.name);
+                                valid.push(artifact.name);
+                            } else {
+                                const group = getGistGroup(platform);
+                                group.files[encodeURIComponent(artifact.name)] =
+                                    { content: output };
+                                valid.push(artifact.name);
+                            }
                         } else {
                             markArtifactProducedWithoutUpload(artifact);
                             producedWithoutUpload.push(artifact.name);
@@ -1247,6 +1292,18 @@ async function syncArtifacts(options = {}) {
                 }
             }),
         );
+
+        for (const group of gistGroups.values()) {
+            uploaded.push(
+                ...(await uploadArtifactBatches({
+                    allArtifacts,
+                    files: group.files,
+                    valid,
+                    invalid,
+                    platform: group.platform,
+                })),
+            );
+        }
 
         const producedCount = valid.length + producedWithoutUpload.length;
         $.info(
@@ -1268,13 +1325,6 @@ async function syncArtifacts(options = {}) {
                 `同步配置 ${invalid.join(', ')} 生成失败 详情请查看日志`,
             );
         }
-
-        const uploaded = await uploadArtifactBatches({
-            allArtifacts,
-            files,
-            valid,
-            invalid,
-        });
 
         $.write(allArtifacts, ARTIFACTS_KEY);
         $.info('同步配置执行完成');
@@ -1378,11 +1428,47 @@ async function syncArtifactItem(name) {
             2,
         )}`,
     );
-    const resp = await syncToGist({
-        [encodeURIComponent(artifact.name)]: {
-            content: output,
+
+    const platform = resolveArtifactPlatform(artifact);
+
+    // S3 平台：直接上传对象，链接使用对象直链
+    if (platform?.type === 's3') {
+        const s3 = createS3SyncFromPlatform(platform);
+        const key = buildS3ObjectKey({
+            syncPath: artifact.syncPath,
+            name: artifact.name,
+        });
+        $.info(`正在上传配置到 S3: ${platform.s3?.bucket}/${key}`);
+        await s3.putObject(key, output);
+        const updated = new Date().getTime();
+        const url = s3.objectUrl(key, platform.s3?.publicBaseUrl);
+        $.info(`上传完成, 对象直链: ${url}`);
+        const patchedArtifact = patchArtifactSyncResult(
+            name,
+            (currentArtifact) => ({
+                ...currentArtifact,
+                updated,
+                url,
+            }),
+        );
+        return (
+            patchedArtifact || {
+                ...artifact,
+                updated,
+                url,
+            }
+        );
+    }
+
+    const resp = await syncToGist(
+        {
+            [encodeURIComponent(artifact.name)]: {
+                content: output,
+            },
         },
-    });
+        {},
+        platform ? platformToGistConfig(platform) : undefined,
+    );
     const updated = new Date().getTime();
     const body = JSON.parse(resp.body);
 

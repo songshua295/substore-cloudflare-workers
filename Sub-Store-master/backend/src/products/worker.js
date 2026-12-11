@@ -4,7 +4,7 @@ import serve from '@/restful';
 import { consumeShareToken } from '@/restful/token';
 import { SETTINGS_KEY } from '@/constants';
 import { AGE_PUBLIC_KEY } from '@/utils/age';
-import { initD1Storage, flushD1Storage } from '@/runtime/d1';
+import { initD1Storage, flushD1Storage, reloadD1Storage } from '@/runtime/d1';
 import { runWorkerCron } from '@/worker/cron';
 import {
     ensureWorkerConfig,
@@ -61,6 +61,12 @@ const TOKEN_PATH_RE = /^\/(api|download|share)(\/|$)/;
 async function handleRequest(request, env) {
     const url = new URL(request.url);
     const pathname = url.pathname;
+    // 每个 isolate 在请求开始时从 D1 重载，避免读到其它 isolate 写入前的旧内存缓存
+    try {
+        await reloadD1Storage($);
+    } catch (e) {
+        $.error(`[STORAGE] reload failed: ${e.message ?? e}`);
+    }
     const config = getWorkerConfig();
     // 优先级: 环境变量 > D1 存储 (#worker-config)，首次启动自动生成秘密路径
     const fe_be_path = config?.backendPath || '';
@@ -253,6 +259,7 @@ export default {
     async scheduled(controller, env) {
         await ensureReady(env);
         try {
+            await reloadD1Storage($);
             await runWorkerCron();
         } catch (e) {
             $.error(`[SCHEDULED] error: ${e.message ?? e}`);

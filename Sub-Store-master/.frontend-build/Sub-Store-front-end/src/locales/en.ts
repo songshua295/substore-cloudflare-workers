@@ -1081,16 +1081,97 @@ export default {
       },
     },
     copyNotify: {
-      succeed: "Copy Gist link successfully",
-      failed: "Failed to copy Gist link\n{e}",
+      succeed: "Copy link successfully",
+      failed: "Failed to copy link\n{e}",
+    },
+    platformSection: {
+      title: "Sync Platforms",
+      add: "New Platform",
+      empty:
+        'No sync platforms yet. Click "New Platform" to add Gist / S3 credentials.',
+    },
+    platformEditor: {
+      succeedNotify: "Sync platform saved successfully!",
+      deleteSucceedNotify: "Sync platform deleted successfully!",
+      label: {
+        label: "Platform Name",
+        placeholder: "Optional, defaults to ID when empty",
+      },
+      id: {
+        label: "ID",
+        placeholder: "Chinese, English and numbers supported",
+        isRequired: "ID is required",
+        isValid:
+          "Only Chinese, English, numbers and . _ - are allowed",
+        isExist: "ID is already taken",
+      },
+      type: {
+        label: "Type",
+        gist: "Gist",
+        s3: "S3",
+      },
+      gist: {
+        token: {
+          label: "Token",
+          placeholder: "GitHub / GitLab token",
+          isRequired: "Token is required",
+        },
+        platform: {
+          label: "Provider",
+        },
+        repository: {
+          label: "Repository Key",
+          placeholder: "Leave empty to use the default repository",
+        },
+      },
+      s3: {
+        endpoint: {
+          label: "Endpoint",
+          placeholder: "e.g. R2: https://<account>.r2.cloudflarestorage.com",
+          isRequired: "Endpoint is required",
+        },
+        region: {
+          label: "Region",
+          placeholder: "Defaults to 'auto', set actual region for OSS etc.",
+        },
+        bucket: {
+          label: "Bucket",
+          placeholder: "Bucket name",
+          isRequired: "Bucket is required",
+        },
+        accessKeyId: {
+          label: "Access Key ID",
+          placeholder: "Access key ID",
+          isRequired: "Access Key ID is required",
+        },
+        secretAccessKey: {
+          label: "Secret Access Key",
+          placeholder: "Secret access key",
+          isRequired: "Secret Access Key is required",
+        },
+        publicBaseUrl: {
+          label: "Public Base URL",
+          placeholder:
+            "Optional, custom domain/CDN used for copied links",
+        },
+        pathStyle: {
+          label: "Path-Style Access",
+        },
+      },
+      delete: {
+        title: "Delete Sync Platform",
+        content: "Are you sure to delete this sync platform?",
+        contentReferenced:
+          "This platform is referenced by {count} sync task(s). They will fail to sync after deletion. Continue?",
+      },
     },
     addArtForm: {
       title: "Add Synced Artifact",
       cancel: "Cancel",
       confirm: "Add",
       name: {
-        label: "Name",
-        placeholder: "Name",
+        label: "ID",
+        placeholder: "Name (used as remote filename)",
         isRequired: "Name is required",
         isExist: "Name is already taken",
         isValid:
@@ -1098,8 +1179,41 @@ export default {
       },
       displayName: {
         label: "Display Name",
-        placeholder: "Display name",
+        placeholder: "Name displayed in Sub-Store",
       },
+      platformId: {
+        label: "Sync Platform",
+        default: "Default (global settings)",
+      },
+      syncPath: {
+        label: "Sync Path",
+        placeholder: "Optional, S3 object key = path/ID",
+      },
+      schedule: {
+        label: "Scheduled Sync",
+        cronRequired: "Cron expression is required",
+        tips: {
+          title: "Scheduled Sync",
+          content:
+            "Interval: auto sync every x days / hours / minutes (only runs when due).\nCron: standard 5-field cron expression, e.g. 55 23 * * *.\n\nWorker deployments share a single per-minute global cron trigger and only due tasks actually sync; Node deployments schedule each task independently.",
+        },
+        mode: {
+          none: "Off",
+          interval: "Interval",
+          cron: "Cron",
+        },
+        interval: {
+          placeholder: "Enter a number",
+          invalid: "Enter an interval greater than 0",
+          unit: {
+            day: "Days",
+            hour: "Hours",
+            minute: "Minutes",
+          },
+        },
+      },
+      loadFailed:
+        "Task data has not loaded yet, please refresh and try again",
       source: {
         label: "Source",
         isRequired: "Source is required",
@@ -1119,7 +1233,7 @@ export default {
         tips: {
           title: "Custom Cron",
           content:
-            "Requires backend >= 2.23.18.\n\nExample: 55 23 * * *\n\nNode environment: when set, this sync configuration runs independently on this cron and no longer follows the global cron. Leave it empty to keep following the global cron.\n\nNon-Node environments: the built-in custom cron does not run. Use any scheduled request method to trigger sync yourself, for example schedule Shortcuts to request GET https://sub.store/api/sync/artifact/name. To keep it independent, turn off this item's sync switch and rely only on that request.",
+            "Requires backend >= 2.23.18.\n\nExample: 55 23 * * *\n\nWhen set, this sync configuration runs independently on this cron and no longer follows the global cron. Leave it empty to keep following the global cron.\n\nWorker deployments: driven by the global per-minute Cron Trigger; tasks only run when due.\nNode deployments: each task is scheduled independently by the built-in scheduler.",
         },
       },
       includeUnsupportedProxy: {
