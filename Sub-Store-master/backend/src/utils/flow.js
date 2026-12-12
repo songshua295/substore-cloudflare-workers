@@ -255,34 +255,50 @@ export async function getFlowHeaders(
                             : `User-Agent: ${userAgent || ''}`
                     }, Insecure: ${!!insecure}, Proxy: ${proxy}`,
                 );
-                const { headers } = await runBackendRequestTask(() =>
-                    http.get({
-                        url: url
-                            .split(/[\r\n]+/)
-                            .map((i) => i.trim())
-                            .filter((i) => i.length)[0],
-                        headers: {
-                            ...(customHeaders || { 'User-Agent': userAgent }),
-                            ...(isStash && proxy
-                                ? {
-                                      'X-Stash-Selected-Proxy':
-                                          encodeURIComponent(proxy),
-                                  }
+                try {
+                    const { headers } = await runBackendRequestTask(() =>
+                        http.get({
+                            url: url
+                                .split(/[\r\n]+/)
+                                .map((i) => i.trim())
+                                .filter((i) => i.length)[0],
+                            headers: {
+                                ...(customHeaders || {
+                                    'User-Agent': userAgent,
+                                }),
+                                ...(isStash && proxy
+                                    ? {
+                                          'X-Stash-Selected-Proxy':
+                                              encodeURIComponent(proxy),
+                                      }
+                                    : {}),
+                                ...(isShadowRocket && proxy
+                                    ? { 'X-Surge-Policy': proxy }
+                                    : {}),
+                            },
+                            timeout: requestTimeout,
+                            ...(proxy ? { proxy } : {}),
+                            ...(isLoon && proxy ? { node: proxy } : {}),
+                            ...(isQX && proxy
+                                ? { opts: { policy: proxy } }
                                 : {}),
-                            ...(isShadowRocket && proxy
-                                ? { 'X-Surge-Policy': proxy }
-                                : {}),
-                        },
-                        timeout: requestTimeout,
-                        ...(proxy ? { proxy } : {}),
-                        ...(isLoon && proxy ? { node: proxy } : {}),
-                        ...(isQX && proxy ? { opts: { policy: proxy } } : {}),
-                        ...(proxy ? getPolicyDescriptor(proxy) : {}),
-                        ...(insecure ? insecure : {}),
-                    }),
-                    'flow headers GET',
-                );
-                flowInfo = getFlowField(headers);
+                            ...(proxy ? getPolicyDescriptor(proxy) : {}),
+                            ...(insecure ? insecure : {}),
+                        }),
+                        'flow headers GET',
+                    );
+                    flowInfo = getFlowField(headers);
+                } catch (e) {
+                    $.error(
+                        `使用 GET 方法获取流量信息失败: ${url}, ${
+                            customHeaders
+                                ? JSON.stringify(customHeaders)
+                                : `User-Agent: ${userAgent || ''}`
+                        }, Insecure: ${!!insecure}, Proxy: ${proxy}: ${
+                            e.message ?? e
+                        }`,
+                    );
+                }
             }
         }
         if (flowInfo) {

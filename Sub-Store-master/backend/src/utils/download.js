@@ -502,18 +502,22 @@ export default async function download(
     // 检查订阅有效性
 
     if ($arguments?.validCheck && !$arguments?.noFlow && !options?.noFlow) {
-        await validCheck(
-            parseFlowHeaders(
-                await getFlowHeaders(
-                    url,
-                    $arguments.flowUserAgent,
-                    undefined,
-                    proxy,
-                    $arguments.flowUrl,
-                    $arguments.flowHeaders,
+        try {
+            await validCheck(
+                parseFlowHeaders(
+                    await getFlowHeaders(
+                        url,
+                        $arguments.flowUserAgent,
+                        undefined,
+                        proxy,
+                        $arguments.flowUrl,
+                        $arguments.flowHeaders,
+                    ),
                 ),
-            ),
-        );
+            );
+        } catch (e) {
+            $.error(`订阅有效性检查失败: ${e.message ?? e}`);
+        }
     }
 
     if (!isNode) {

@@ -15,7 +15,7 @@ import { normalizeAgePublicKeyConfig } from '@/utils/age';
 import { normalizeEditorLanguageConfig } from '@/utils/editor-language';
 
 export default function register($app) {
-    if (!$.read(COLLECTIONS_KEY)) $.write({}, COLLECTIONS_KEY);
+    if (!Array.isArray($.read(COLLECTIONS_KEY))) $.write([], COLLECTIONS_KEY);
 
     $app.route('/api/collection/:name')
         .get(getCollection)

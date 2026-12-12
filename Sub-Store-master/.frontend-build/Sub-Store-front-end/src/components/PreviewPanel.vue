@@ -99,6 +99,7 @@
   import { useAppNotifyStore } from '@/store/appNotify';
   import SvgIcon from '@/components/SvgIcon.vue';
   import { useHostAPI } from '@/hooks/useHostAPI';
+  import { appendAdminToken } from '@/utils/adminToken';
   import { storeToRefs } from "pinia";
   import { useSettingsStore } from '@/store/settings';
 
@@ -237,9 +238,9 @@
     if (url) {
       previewUrl = buildUrlWithQuery(url, query);
     } else {
-      previewUrl = `${host.value}/download/${
+      previewUrl = appendAdminToken(`${host.value}/download/${
         type === "sub" ? "" : "collection/"
-        }${encodeURIComponent(name)}${Object.keys(query).length > 0 ? `?${Object.entries(query).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}` : ''}`; 
+        }${encodeURIComponent(name)}${Object.keys(query).length > 0 ? `?${Object.entries(query).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}` : ''}`);
     }
     if (!preview) {
       return previewUrl;

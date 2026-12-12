@@ -29,7 +29,7 @@ import { formatDateTime } from '@/utils';
 import { maskAgeSecretInUrl, normalizeAgePublicKeyConfig } from '@/utils/age';
 import { normalizeEditorLanguageConfig } from '@/utils/editor-language';
 
-if (!$.read(SUBS_KEY)) $.write({}, SUBS_KEY);
+if (!Array.isArray($.read(SUBS_KEY))) $.write([], SUBS_KEY);
 
 export default function register($app) {
     $app.get('/api/sub/flow/:name', getFlowInfo);

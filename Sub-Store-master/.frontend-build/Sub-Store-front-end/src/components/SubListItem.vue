@@ -334,6 +334,7 @@ import logoRedIcon from "@/assets/icons/logo-red.png";
 import PreviewPanel from "@/components/PreviewPanel.vue";
 import { useBackend } from "@/hooks/useBackend";
 import { useHostAPI } from "@/hooks/useHostAPI";
+import { appendAdminToken } from "@/utils/adminToken";
 import { usePopupRoute } from "@/hooks/usePopupRoute";
 import { useAppNotifyStore } from "@/store/appNotify";
 import { useGlobalStore } from "@/store/global";
@@ -972,9 +973,9 @@ const onClickDelete = () => {
 };
 
 const onClickCopyLink = async () => {
-  const url = `${host.value}/download/${
+  const url = appendAdminToken(`${host.value}/download/${
     props.type === "collection" ? "collection/" : ""
-  }${encodeURIComponent(name)}`;
+  }${encodeURIComponent(name)}`);
 
   try {
     await copyText(url);

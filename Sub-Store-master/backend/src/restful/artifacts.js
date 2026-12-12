@@ -52,7 +52,7 @@ function normalizeArtifactSyncBatchSize(value) {
 
 export default function register($app) {
     // Initialization
-    if (!$.read(ARTIFACTS_KEY)) $.write({}, ARTIFACTS_KEY);
+    if (!Array.isArray($.read(ARTIFACTS_KEY))) $.write([], ARTIFACTS_KEY);
 
     // RESTful APIs
     $app.get('/api/artifacts/restore', restoreArtifacts);

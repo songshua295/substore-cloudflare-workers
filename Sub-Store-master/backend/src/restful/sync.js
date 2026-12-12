@@ -42,7 +42,7 @@ import { isMihomoConfigFile, normalizeFileConfig } from '@/utils/file-type';
 
 export default function register($app) {
     // Initialization
-    if (!$.read(ARTIFACTS_KEY)) $.write({}, ARTIFACTS_KEY);
+    if (!Array.isArray($.read(ARTIFACTS_KEY))) $.write([], ARTIFACTS_KEY);
 
     // sync all artifacts
     $app.get('/api/sync/artifacts', syncAllArtifacts);

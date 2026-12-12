@@ -221,6 +221,7 @@ import { copyText } from "@/utils/clipboard";
 import { useI18n } from "vue-i18n";
 import { useGlobalStore } from "@/store/global";
 import { useHostAPI } from "@/hooks/useHostAPI";
+import { appendAdminToken } from "@/utils/adminToken";
 import { useBackend } from "@/hooks/useBackend";
 import { openManagedDeleteDialog } from "@/utils/archive";
 const globalStore = useGlobalStore();
@@ -350,11 +351,11 @@ const sourceUrl = computed(() => {
     query.set("prettyYaml", "true");
   }
   const queryString = query.toString();
-  return `${host.value}/download/${
+  return appendAdminToken(`${host.value}/download/${
     artifact.value.type === "subscription" ? "" : "collection/"
   }${encodeURIComponent(
     artifact.value.source
-  )}${queryString ? `?${queryString}` : ""}`;
+  )}${queryString ? `?${queryString}` : ""}`);
 });
 
 const openUrl = () => {

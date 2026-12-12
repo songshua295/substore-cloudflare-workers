@@ -33,6 +33,9 @@ async function ensureReady(env) {
                 $.app = serve();
                 migrate();
                 await ensureWorkerConfig();
+                // 启动期的初始化写入（空集合、秘密路径等）必须在首次请求的
+                // reloadD1Storage 之前落盘，否则会被整体清空丢失
+                await flushD1Storage($);
                 $.info('[BACKEND] Workers backend initialized');
             } catch (e) {
                 readyPromise = null;

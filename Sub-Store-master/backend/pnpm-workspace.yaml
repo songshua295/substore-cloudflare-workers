@@ -2,6 +2,7 @@ allowBuilds:
   core-js: true
   esbuild: true
   nodemon: true
+  sharp: true
   workerd: true
 
 patchedDependencies:
