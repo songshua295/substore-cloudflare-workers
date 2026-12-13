@@ -45,7 +45,7 @@ npx wrangler secret put SUB_STORE_ADMIN_TOKEN
 pnpm worker:deploy
 
 # 6. 验收
-# 打开 https://<worker-domain>/acceptance?token=<管理员令牌>
+# 打开前端首页并用管理员令牌登录，依次验证订阅 / 远程配置 / 同步功能
 ```
 
 ## 密钥与环境变量
@@ -64,7 +64,7 @@ npx wrangler secret put SUB_STORE_ADMIN_TOKEN
 （或 `?token=`）；`/share` 分享链接由分享令牌自行鉴权，不要求管理员令牌；
 秘密路径前缀（路径即密码）仍然有效，供外部客户端使用。
 
-- **查看**：`/acceptance?token=<管理员令牌>` 页面底部列出全部配置及来源
+- **查看**：`GET /api/worker/config`（Bearer 令牌鉴权）返回全部配置及来源
 - **修改**：`PATCH /api/worker/config`（Bearer 令牌鉴权），例如：
 
 ```bash
@@ -90,7 +90,8 @@ curl -X PATCH "https://<worker>/<后端路径>/api/worker/config" \
 `SUB_STORE_PUSH_SERVICE`（通知推送）。
 
 > 后端秘密路径首次启动自动生成（随机 16 位）。在前端「设置 → 后端地址」填
-> `https://<worker域名>/<秘密路径>` 即可连接；在 `/acceptance` 页可查看。
+> `https://<worker域名>/<秘密路径>` 即可连接；也可通过
+> `GET /api/worker/config`（Bearer 管理员令牌鉴权）查看。
 
 ## 存量数据迁移（Node 版 → D1）
 
@@ -130,10 +131,8 @@ cp -r dist/* ../backend/cloudflare/assets/
 - `SUB_STORE_DATA_URL` 启动恢复：改用「设置 → 还原备份」或 `/api/storage`
 - Workers 免费版单次调用最多 50 次 D1 查询、CPU 10ms~30s：常规个人使用完全够用
 
-## 验收菜单
+## 验收方式
 
-部署后访问 `/acceptance?token=<管理员令牌>`（未设置管理员令牌时可直接访问）：
-逐项调用只读 API（env / settings / subs / collections / files / modules /
-artifacts / tokens / archives / logs / storage / 节点解析），支持全部运行、
-复制报告；页面底部展示当前运行时配置（含自动生成的后端秘密路径）。
-写入型操作（增删改、同步、备份还原）请在正式前端完成。
+部署后打开前端首页并用管理员令牌登录，即可逐项验证订阅 / 远程配置 / 同步 /
+备份还原等功能；运行时配置可通过 `GET /api/worker/config` 查看
+（Bearer 管理员令牌鉴权，含自动生成的后端秘密路径）。

@@ -88,7 +88,7 @@ import { useI18n } from "vue-i18n";
 const { t } = useI18n();
 const subsStore = useSubsStore();
 const artifactsStore = useArtifactsStore();
-const { hasSubs, hasCollections, subs, collections, hasFiles, files, shares } = storeToRefs(subsStore);
+const { subs, collections, files, shares } = storeToRefs(subsStore);
 const { artifacts } = storeToRefs(artifactsStore);
 const hasUntagged = ref(false);
 const props = defineProps({
@@ -142,77 +142,53 @@ const allTagsList = computed(() => {
   }
   return allTags.value.filter(i => i.label.indexOf(keyword.value) !== -1)
 })
+// 标签历史缓存：即使订阅/组合被删除或数据尚未刷新，
+// 之前添加过的标签也应始终可以再次选中
+const TAG_HISTORY_KEY = 'sub-tag-history';
+const TAG_HISTORY_MAX = 50;
+const loadTagHistory = (): string[] => {
+  try {
+    const raw = localStorage.getItem(TAG_HISTORY_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr)
+      ? arr.filter(i => typeof i === 'string' && i.trim()).map(i => i.trim())
+      : [];
+  } catch {
+    return [];
+  }
+};
+const recordTagHistory = (tags: string[]) => {
+  if (!tags.length) return;
+  const merged = [...new Set([...tags, ...loadTagHistory()])].slice(0, TAG_HISTORY_MAX);
+  localStorage.setItem(TAG_HISTORY_KEY, JSON.stringify(merged));
+};
+const collectEntityTags = (items: any[], set: Set<string>) => {
+  items.forEach(item => {
+    // normalizeTagArray 兼容数组与历史遗留的逗号字符串标签
+    const tags = normalizeTagArray(item.tag);
+    if (tags.length > 0) {
+      tags.forEach(i => set.add(i));
+    } else {
+      hasUntagged.value = true;
+    }
+  });
+};
 const getTags = () => {
   hasUntagged.value = false;
-  if(props.type === 'file' && !hasFiles.value) {
-    allTags.value = []
-    return []
-  }
-  if(props.type === 'artifact' && artifacts.value.length === 0) {
-    allTags.value = []
-    return []
-  }
-  if(props.type === 'share' && shares.value.length === 0) {
-    allTags.value = []
-    return []
-  }
-  if(props.type === 'subCol' && !hasSubs.value && !hasCollections.value) {
-    allTags.value = []
-    return []
-  }
-  const set = new Set()
+  const set = new Set<string>()
   if (props.type === 'subCol') {
     // 从 subs 和 collections 中获取所有的 tag, 去重
-    subs.value.forEach(sub => {
-      if (Array.isArray(sub.tag) && sub.tag.length > 0) {
-        sub.tag.forEach(i => {
-          set.add(i)
-        });
-      } else {
-        hasUntagged.value = true
-      }
-    })
-    collections.value.forEach(col => {
-      if (Array.isArray(col.tag) && col.tag.length > 0) {
-        col.tag.forEach(i => {
-          set.add(i)
-        });
-      } else {
-        hasUntagged.value = true
-      }
-    })
+    collectEntityTags(subs.value, set);
+    collectEntityTags(collections.value, set);
   } else if (props.type === 'file') {
-    files.value.forEach(file => {
-      if (Array.isArray(file.tag) && file.tag.length > 0) {
-        file.tag.forEach(i => {
-          set.add(i)
-        });
-      } else {
-        hasUntagged.value = true
-      }
-    })
+    collectEntityTags(files.value, set);
   } else if (props.type === 'artifact') {
-    artifacts.value.forEach(artifact => {
-      if (Array.isArray(artifact.tag) && artifact.tag.length > 0) {
-        artifact.tag.forEach(i => {
-          set.add(i)
-        });
-      } else {
-        hasUntagged.value = true
-      }
-    })
+    collectEntityTags(artifacts.value, set);
   } else if (props.type === 'share') {
-    shares.value.forEach(share => {
-      const tags = normalizeTagArray(share.tag)
-      if (tags.length > 0) {
-        tags.forEach(i => {
-          set.add(i)
-        });
-      } else {
-        hasUntagged.value = true
-      }
-    })
+    collectEntityTags(shares.value, set);
   }
+  // 合并本地标签历史，保证之前添加过的标签始终可选
+  loadTagHistory().forEach(i => set.add(i));
 
   let tags: any[] = Array.from(set)
   if(tags.length === 0) {
@@ -255,6 +231,7 @@ const saveTag = () => {
 }
 const handleTagItem = (item) => {
   const index = allTags.value.findIndex(i => i.value === item.value)
+  if (index === -1) return
   allTags.value[index].isActive = !allTags.value[index].isActive
 }
 
@@ -270,8 +247,10 @@ const show = () => {
 };
 
 const close = () => {
-  const selectedTags = allTags.value.filter(i => i.isActive).map(i => i.value).join(',')
-  emit("setTag", selectedTags);
+  const selected = allTags.value.filter(i => i.isActive).map(i => i.value)
+  // 确认的标签写入本地历史，供后续新建/编辑时直接选中
+  recordTagHistory(selected);
+  emit("setTag", selected.join(','));
   isAddTag.value = false
   hide();
 }

@@ -284,9 +284,8 @@ export const useSubsStore = defineStore('subsStore', {
           const res = await subsApi.getSubs();
           if ('data' in res.data) {
             this.subs = res.data.data.map(i => {
-              if (!Array.isArray(i.tag)) {
-                i.tag = []
-              }
+              // 兼容历史数据中的字符串标签（如 "a,b"），规范化为数组而不是丢弃
+              i.tag = normalizeTagArray(i.tag);
               return i
             });
           }
@@ -295,9 +294,8 @@ export const useSubsStore = defineStore('subsStore', {
           const res = await subsApi.getCollections();
           if ('data' in res.data) {
             this.collections = res.data.data.map(i => {
-              if (!Array.isArray(i.tag)) {
-                i.tag = []
-              }
+              // 同上：字符串标签规范化为数组
+              i.tag = normalizeTagArray(i.tag);
               return i
             });
           }

@@ -4,7 +4,7 @@ import { validateCron } from '@/utils/cron-parser';
 
 // Worker 运行时配置：全部存储在 D1（'#worker-config' 行），首次启动自动生成。
 // 唯一需要手动配置的是 wrangler secret SUB_STORE_ADMIN_TOKEN（管理员令牌，
-// 用于访问 /acceptance 与 /api/worker/config）。环境变量仍可覆盖任意字段。
+// 用于 /api/worker/config）。环境变量仍可覆盖任意字段。
 
 export const WORKER_CONFIG_KEY = '#worker-config';
 
@@ -103,7 +103,7 @@ export async function ensureWorkerConfig() {
         stored.backendPath = generateBackendPath();
         dirty = true;
         $.info(
-            `[WORKER CONFIG] 已生成后端秘密路径, 通过 /acceptance 或管理接口查看`,
+            `[WORKER CONFIG] 已生成后端秘密路径, 通过管理接口查看`,
         );
     }
     cachedConfig = buildEffectiveConfig(stored);

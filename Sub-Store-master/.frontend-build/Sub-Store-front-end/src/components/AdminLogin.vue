@@ -1,5 +1,5 @@
 <template>
-  <div class="admin-login-mask">
+  <div v-if="showMask" class="admin-login-mask">
     <div class="admin-login-card">
       <h3>Sub-Store</h3>
       <p class="admin-login-tip">请输入管理员令牌登录</p>
@@ -28,6 +28,9 @@ const emit = defineEmits<{ (e: 'ok'): void }>();
 const token = ref('');
 const loading = ref(false);
 const error = ref('');
+// 本地已缓存令牌时先隐藏登录框，后台静默校验，
+// 校验通过则全程不显示登录界面，避免每次打开页面的闪烁
+const showMask = ref(!localStorage.getItem('adminToken'));
 
 const probe = async (t?: string) => {
   const res = await axios.get('/api/utils/env', {
@@ -57,13 +60,16 @@ onMounted(async () => {
   const saved = localStorage.getItem('adminToken');
   if (saved) {
     try {
+      // 缓存的令牌仍然有效，静默通过
       await probe(saved);
       emit('ok');
       return;
     } catch {
+      // 令牌已失效（如后端令牌被修改）：清除缓存并显示登录框
       localStorage.removeItem('adminToken');
     }
   }
+  showMask.value = true;
 });
 
 const login = async () => {

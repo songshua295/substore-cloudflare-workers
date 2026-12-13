@@ -12,7 +12,6 @@ import {
     getWorkerConfig,
     verifyAdminToken,
 } from '@/worker/config';
-import { renderAcceptancePage } from '@/worker/acceptance';
 
 let readyPromise = null;
 
@@ -80,32 +79,6 @@ async function handleRequest(request, env) {
             /^Bearer\s+/i,
             '',
         );
-
-    if (pathname === '/acceptance' || pathname === '/acceptance/') {
-        const admin = getAdminToken();
-        const provided =
-            url.searchParams.get('token') ||
-            (request.headers.get('authorization') || '').replace(
-                /^Bearer\s+/i,
-                '',
-            );
-        if (admin && !verifyAdminToken(provided)) {
-            return new Response(
-                '需要管理员令牌: 访问 /acceptance?token=<SUB_STORE_ADMIN_TOKEN>',
-                { status: 401, headers: { 'Content-Type': 'text/plain;charset=UTF-8' } },
-            );
-        }
-        return new Response(
-            renderAcceptancePage({
-                backendPath: fe_be_path || '/',
-                token: admin ? provided : '',
-                config,
-            }),
-            {
-                headers: { 'Content-Type': 'text/html;charset=UTF-8' },
-            },
-        );
-    }
 
     let backendRequest = false;
     let dispatchUrl = request.url;

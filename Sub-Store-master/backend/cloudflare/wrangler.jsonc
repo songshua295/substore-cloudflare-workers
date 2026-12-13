@@ -15,7 +15,7 @@
   "assets": {
     "directory": "./assets",
     "binding": "ASSETS",
-    // 所有请求先进 Worker：API/share/download/acceptance 由代码处理，
+    // 所有请求先进 Worker：API/share/download 由代码处理，
     // 其余静态请求转发给 ASSETS（SPA fallback）
     "run_worker_first": true,
     "not_found_handling": "single-page-application"
@@ -32,9 +32,9 @@
     "crons": ["* * * * *"]
   }
   // 唯一需要手动配置的密钥（secrets）:
-  //   SUB_STORE_ADMIN_TOKEN — 管理员令牌，用于 /acceptance 与 /api/worker/config
+  //   SUB_STORE_ADMIN_TOKEN — 管理员令牌，用于 /api/worker/config
   // 其余配置（秘密路径、各 cron、MMDB 地址）首次启动自动生成并存入 D1，
-  // 通过 /acceptance 页面查看、PATCH /api/worker/config 修改；
+  // 通过 PATCH /api/worker/config 修改；
   // 同名环境变量（如 SUB_STORE_FRONTEND_BACKEND_PATH、SUB_STORE_BACKEND_SYNC_CRON）
   // 仍可覆盖 D1 中的值，见 README.md。
 }
