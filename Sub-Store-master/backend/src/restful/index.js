@@ -21,6 +21,7 @@ import registerPlatformRoutes from './platforms';
 import registerFileRoutes from './file';
 import registerTokenRoutes from './token';
 import registerArchiveRoutes from './archives';
+import registerRecycleRoutes from './recycle';
 import registerModuleRoutes from './module';
 import registerSyncRoutes from './sync';
 import registerDownloadRoutes from './download';
@@ -145,6 +146,7 @@ export default function serve() {
     registerFileRoutes($app);
     registerTokenRoutes($app);
     registerArchiveRoutes($app);
+    registerRecycleRoutes($app);
     registerModuleRoutes($app);
     registerSyncRoutes($app);
     registerNodeInfoRoutes($app);

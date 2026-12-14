@@ -555,8 +555,10 @@ const shouldShowElement = (element) => {
       includeRemark: shouldSearchListRemark(appearanceSetting.value),
     });
 };
-const filteredSubs = useFilteredDraggableList(subs, shouldShowElement);
-const filteredCollections = useFilteredDraggableList(collections, shouldShowElement);
+// 停用条目在同级内稳定排到末尾
+const disabledToEnd = (item: { status?: string }) => item?.status === "disabled";
+const filteredSubs = useFilteredDraggableList(subs, shouldShowElement, disabledToEnd);
+const filteredCollections = useFilteredDraggableList(collections, shouldShowElement, disabledToEnd);
 const upload = async() => {
   try {
     fileInput.value.click();

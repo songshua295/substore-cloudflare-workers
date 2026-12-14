@@ -10,7 +10,7 @@
   >
     <div
       class="sub-item-wrapper"
-      :class="{ 'is-dual-column': props.isDualColumn }"
+      :class="{ 'is-dual-column': props.isDualColumn, 'is-disabled-item': isDisabledItem }"
       :style="{ padding: itemPadding, '--icon-fit': iconFit }"
       @click="handleContentClick"
     >
@@ -53,6 +53,10 @@
             :title="displayName"
           >
             <span class="sub-item-name">{{ displayName }}</span>
+            <!-- 已停用标记 -->
+            <span v-if="isDisabledItem" class="disabled-tag">
+              {{ t("subPage.subItem.disabled") }}
+            </span>
             <span v-for="i in tag" :key="i" class="tag">
               <nut-tag>{{ i }}</nut-tag>
             </span>
@@ -64,6 +68,10 @@
             :title="displayName"
           >
             <span class="sub-item-name">{{ displayName }}</span>
+            <!-- 已停用标记 -->
+            <span v-if="isDisabledItem" class="disabled-tag">
+              {{ t("subPage.subItem.disabled") }}
+            </span>
             <span v-for="i in tag" :key="i" class="tag">
               <nut-tag>{{ i }}</nut-tag>
             </span>
@@ -316,6 +324,8 @@
   const name = props[props.type].name;
   const tag = props[props.type].tag;
   const remark = props[props.type].remark;
+  // 当前条目是否已停用
+  const isDisabledItem = computed(() => props[props.type]?.status === "disabled");
   const remarkText = computed(() => {
     if (remark) {
       return remark;
@@ -694,6 +704,11 @@
       display: flex;
       flex-direction: column;
 
+      // 已停用条目整体置灰
+      .is-disabled-item & {
+        opacity: 0.55;
+      }
+
       .sub-item-title-wrapper {
         display: flex;
         justify-content: space-between;
@@ -728,6 +743,17 @@
             font-size: 11px;
             line-height: 1.2;
           }
+        }
+        // 已停用灰色小标签
+        .disabled-tag {
+          flex: 0 0 auto;
+          margin: 0 2px;
+          padding: 1px 4px;
+          border-radius: 4px;
+          font-size: 11px;
+          line-height: 1.4;
+          color: var(--second-text-color);
+          background: var(--divider-color);
         }
         .compare-sub-link,
         .public-link-action,

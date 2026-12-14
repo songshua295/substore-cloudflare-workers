@@ -200,6 +200,28 @@ const router = createRouter({
           },
         },
         {
+          // 回收站模块入口页（子菜单卡片列表）
+          path: '/recycle',
+          component: () => import('@/views/Recycle.vue'),
+          meta: {
+            title: 'recycle',
+            needTabBar: false,
+            needNavBack: true,
+            hideSideBarInWideScreenNarrowMode: true,
+          },
+        },
+        {
+          // 订阅回收列表页
+          path: '/recycle/subs',
+          component: () => import('@/views/RecycleSubs.vue'),
+          meta: {
+            title: 'recycleSubs',
+            needTabBar: false,
+            needNavBack: true,
+            hideSideBarInWideScreenNarrowMode: true,
+          },
+        },
+        {
           path: '/logs',
           component: () => import('@/views/Logs.vue'),
           meta: {

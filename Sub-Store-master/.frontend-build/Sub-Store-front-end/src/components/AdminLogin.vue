@@ -48,25 +48,44 @@ const probe = async (t?: string) => {
   return res;
 };
 
+// 校验通过后记录时间戳：缓存期内刷新页面直接放行，不发任何请求
+const ADMIN_TOKEN_VALIDATED_KEY = 'adminTokenValidatedAt';
+const ADMIN_TOKEN_CACHE_TTL = 24 * 60 * 60 * 1000;
+const markValidated = () => {
+  localStorage.setItem(ADMIN_TOKEN_VALIDATED_KEY, String(Date.now()));
+};
+const clearTokenCache = () => {
+  localStorage.removeItem('adminToken');
+  localStorage.removeItem(ADMIN_TOKEN_VALIDATED_KEY);
+};
+
 onMounted(async () => {
+  const saved = localStorage.getItem('adminToken');
+  const validatedAt = Number(localStorage.getItem(ADMIN_TOKEN_VALIDATED_KEY) || 0);
+  if (saved && validatedAt && Date.now() - validatedAt < ADMIN_TOKEN_CACHE_TTL) {
+    // 缓存期内：跳过校验直接放行
+    emit('ok');
+    return;
+  }
   // 后端未配置管理员令牌时无需登录
   try {
     await probe();
+    markValidated();
     emit('ok');
     return;
   } catch {
     // 需要登录
   }
-  const saved = localStorage.getItem('adminToken');
   if (saved) {
     try {
-      // 缓存的令牌仍然有效，静默通过
+      // 缓存的令牌仍然有效：后台静默校验，登录框全程不显示
       await probe(saved);
+      markValidated();
       emit('ok');
       return;
     } catch {
       // 令牌已失效（如后端令牌被修改）：清除缓存并显示登录框
-      localStorage.removeItem('adminToken');
+      clearTokenCache();
     }
   }
   showMask.value = true;
@@ -83,6 +102,7 @@ const login = async () => {
   try {
     await probe(t);
     localStorage.setItem('adminToken', t);
+    markValidated();
     emit('ok');
   } catch (e: any) {
     error.value =

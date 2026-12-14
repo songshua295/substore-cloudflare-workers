@@ -567,6 +567,17 @@ async function produceArtifact({
             ignoreFailedRemoteSub,
             collection.ignoreFailedRemoteSub,
         );
+        // 过滤掉已停用的成员订阅（下载/同步/cron 共用本入口）
+        const activeSubnames = subnames.filter((subName) => {
+            const memberSub = findByName(allSubs, subName);
+            if (memberSub && memberSub.status === 'disabled') {
+                $.info(
+                    `组合订阅 ${collection.name} 的成员订阅 ${subName} 已停用, 跳过`,
+                );
+                return false;
+            }
+            return true;
+        });
         const skipFlow = noFlow || collection.noFlow;
         const rawResults = {};
 
@@ -576,7 +587,7 @@ async function produceArtifact({
             let processed = 0;
 
             await Promise.all(
-                subnames.map(async (name) => {
+                activeSubnames.map(async (name) => {
                     const sub = findByName(allSubs, name);
                     const subMode = resolveIgnoreFailedRemoteSubMode(
                         sub.ignoreFailedRemoteSub,
@@ -704,7 +715,7 @@ async function produceArtifact({
                         processed++;
                         $.info(
                             `✅ 子订阅：${sub.name}加载成功，进度--${
-                                100 * (processed / subnames.length).toFixed(1)
+                                100 * (processed / activeSubnames.length).toFixed(1)
                             }% `,
                         );
                     } catch (err) {
@@ -738,7 +749,7 @@ async function produceArtifact({
                             `❌ 处理组合订阅中的子订阅: ${
                                 sub.name
                             }时出现错误：${err}！进度--${
-                                100 * (processed / subnames.length).toFixed(1)
+                                100 * (processed / activeSubnames.length).toFixed(1)
                             }%`,
                         );
                     }
@@ -786,7 +797,7 @@ async function produceArtifact({
             // merge proxies with the original order
             let proxies = Array.prototype.concat.apply(
                 [],
-                subnames.map((name) => results[name] || []),
+                activeSubnames.map((name) => results[name] || []),
             );
 
             proxies.forEach((proxy) => {
@@ -1149,6 +1160,8 @@ async function uploadArtifactBatches({
 }
 
 function shouldSyncArtifact(artifact, { skipCronArtifacts = false } = {}) {
+    // 已停用的远程配置不参与任何同步（cron 自动同步与手动同步共用此判断）
+    if (artifact.status === 'disabled') return false;
     return (
         artifact.sync &&
         artifact.source &&
@@ -1227,6 +1240,14 @@ async function syncArtifacts(options = {}) {
         await Promise.all(
             allArtifacts.map(async (artifact) => {
                 try {
+                    if (artifact.status === 'disabled') {
+                        $.info(
+                            `远程配置 ${formatArtifactLogName(
+                                artifact,
+                            )} 已停用, 跳过同步`,
+                        );
+                        return;
+                    }
                     if (shouldSyncArtifact(artifact, options)) {
                         $.info(
                             `正在同步云配置：${formatArtifactLogName(
@@ -1382,6 +1403,17 @@ async function syncArtifactItem(name) {
         throw new ResourceNotFoundError(
             'RESOURCE_HAS_NO_SOURCE',
             `远程配置 ${formatArtifactLogName(artifact)} 未设置来源`,
+        );
+    }
+
+    // 已停用的远程配置跳过同步（手动同步/cron 间隔同步共用此入口）
+    if (artifact.status === 'disabled') {
+        $.info(
+            `远程配置 ${formatArtifactLogName(artifact)} 已停用, 跳过同步`,
+        );
+        throw new ResourceNotFoundError(
+            'ARTIFACT_DISABLED',
+            `远程配置 ${formatArtifactLogName(artifact)} 已停用, 跳过同步`,
         );
     }
 

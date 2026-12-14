@@ -48,6 +48,10 @@ interface Sub {
   tag?: string[];
   'age-public-key'?: string;
   process: Process[];
+  // 到期自动停用/删除相关字段
+  status?: 'enabled' | 'disabled';
+  disableDate?: string;
+  deleteDate?: string;
 }
 
 interface Collection {
@@ -66,6 +70,10 @@ interface Collection {
   iconFit?: ImageFit | null;
   tag?: string[];
   'age-public-key'?: string;
+  // 到期自动停用/删除相关字段
+  status?: 'enabled' | 'disabled';
+  disableDate?: string;
+  deleteDate?: string;
 }
 
 interface Artifacts {

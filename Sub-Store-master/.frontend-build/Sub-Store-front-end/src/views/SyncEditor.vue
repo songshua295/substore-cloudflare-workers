@@ -172,6 +172,8 @@
           </div>
         </nut-form-item>
         <ImageFitPicker v-model="form.iconFit" :fallback-value="appearanceSetting.iconFit" />
+        <!-- 到期自动停用/删除设置 -->
+        <ExpirySettings v-model="expiryModel" />
         </div>
         <div v-show="!editorTabsEnabled || activeEditorTab === 'content'" class="editor-tab-content">
 
@@ -396,6 +398,7 @@ import TagPopup from "@/components/TagPopup.vue";
 import AgeKeyHelper from "@/components/AgeKeyHelper.vue";
 import EditorGroupingTips from "@/components/EditorGroupingTips.vue";
 import ImageFitPicker from "@/components/ImageFitPicker.vue";
+import ExpirySettings from "@/components/ExpirySettings.vue";
 import IconPopup from "@/views/icon/IconPopup.vue";
 import { useAppNotifyStore } from "@/store/appNotify";
 import { useArtifactsStore } from "@/store/artifacts";
@@ -543,6 +546,10 @@ const form = reactive<any>({
   icon: "",
   isIconColor: true,
   iconFit: undefined,
+  // 到期自动停用/删除：新建默认启用状态
+  status: "enabled",
+  disableDate: null,
+  deleteDate: null,
   source: "",
   type: "file",
   platform: "Stash",
@@ -553,6 +560,20 @@ const form = reactive<any>({
   upload: true,
   includeUnsupportedProxy: false,
   prettyYaml: false,
+});
+
+// 到期设置双向绑定（映射表单平铺字段 status/disableDate/deleteDate）
+const expiryModel = computed({
+  get: () => ({
+    status: form.status,
+    disableDate: form.disableDate,
+    deleteDate: form.deleteDate,
+  }),
+  set: (value: { status?: string; disableDate?: string | null; deleteDate?: string | null }) => {
+    form.status = value.status ?? "enabled";
+    form.disableDate = value.disableDate ?? null;
+    form.deleteDate = value.deleteDate ?? null;
+  },
 });
 
 const syncIcon = computed(() => {
@@ -708,6 +729,10 @@ watchEffect(() => {
   form.upload = sourceData.upload !== false;
   form.includeUnsupportedProxy = sourceData.includeUnsupportedProxy ?? false;
   form.prettyYaml = sourceData.prettyYaml ?? false;
+  // 回填到期自动停用/删除字段（缺省视为启用）
+  form.status = sourceData.status ?? "enabled";
+  form.disableDate = sourceData.disableDate ?? null;
+  form.deleteDate = sourceData.deleteDate ?? null;
   form.updated = sourceData.updated;
   form.url = sourceData.url;
   sourceModel.value = [form.type, form.source];
@@ -878,6 +903,22 @@ const submit = () => {
     ];
     data["display-name"] = data.displayName;
     data.cron = `${data.cron || ""}`.trim();
+    // 到期自动停用/删除：状态始终提交；日期为空时新建不提交、编辑置空
+    data.status = data.status || "enabled";
+    if (data.disableDate) {
+      data.disableDate = data.disableDate;
+    } else if (isEditMode.value) {
+      data.disableDate = null;
+    } else {
+      delete data.disableDate;
+    }
+    if (data.deleteDate) {
+      data.deleteDate = data.deleteDate;
+    } else if (isEditMode.value) {
+      data.deleteDate = null;
+    } else {
+      delete data.deleteDate;
+    }
 
     // 定时同步：间隔 / Cron / 关闭
     let scheduleValid = true;

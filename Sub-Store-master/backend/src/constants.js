@@ -17,6 +17,10 @@ export const RESOURCE_CACHE_KEY = '#sub-store-cached-resource';
 export const HEADERS_RESOURCE_CACHE_KEY = '#sub-store-cached-headers-resource';
 export const SCRIPT_RESOURCE_CACHE_KEY = '#sub-store-cached-script-resource';
 export const LOGS_KEY = '#sub-store-logs';
+// 回收站：软删除的订阅等对象暂存于此，支持恢复与彻底删除
+export const RECYCLE_BIN_KEY = '#recycle-bin';
+// 回收站容量上限，超出时丢弃最旧的条目
+export const RECYCLE_BIN_MAX_COUNT = 200;
 export const DEFAULT_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 export const DEFAULT_HEADERS_CACHE_TTL = 60 * 1000; // 1 min
 export const DEFAULT_SCRIPT_CACHE_TTL = 48 * 3600 * 1000; // 48 hours

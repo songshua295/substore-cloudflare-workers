@@ -1,8 +1,10 @@
 import { useSubsApi } from '@/api/subs';
 import { useFilesApi } from '@/api/files';
+import { useArtifactsApi } from '@/api/artifacts';
 import { useShareApi } from '@/api/share';
 import i18n from '@/locales';
 import { useAppNotifyStore } from '@/store/appNotify';
+import { useArtifactsStore } from '@/store/artifacts';
 import { getFlowsUrlList } from '@/utils/getFlowsUrlList';
 import { isAbortError, runFrontendRequestTask } from '@/utils/requestConcurrency';
 import { isShareExpirationMode, isShareExpirationUnit } from '@/utils/share';
@@ -12,12 +14,30 @@ import { defineStore } from 'pinia';
 const { t } = i18n.global;
 const subsApi = useSubsApi();
 const filesApi = useFilesApi();
+const artifactsApi = useArtifactsApi();
 const shareApi = useShareApi();
 
 const fetchFlowsAbortControllers = new Set<AbortController>();
 const fetchFlowAbortControllers = new Map<string, AbortController>();
 const latestFlowRequestVersions = new Map<string, number>();
 let flowRequestSequence = 0;
+
+// 到期自动停用/删除 惰性检查防重入标记
+let isExpiryActionsRunning = false;
+
+// 本地日期字符串（YYYY-MM-DD），与后端到期清理逻辑一致
+const getLocalDateString = () => {
+  const now = new Date();
+  const month = `${now.getMonth() + 1}`.padStart(2, '0');
+  const day = `${now.getDate()}`.padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
+// 到期判断：'YYYY-MM-DD' 字符串比较即为日期先后比较
+const isExpiryDue = (date?: string | null, today?: string) => {
+  if (!date) return false;
+  return (today ?? getLocalDateString()) >= date;
+};
 
 const canFetchFlowsForCurrentPage = () => window.location.pathname === '/subs';
 
@@ -543,6 +563,112 @@ export const useSubsStore = defineStore('subsStore', {
       }
 
       return false;
+    },
+    // 到期自动停用/删除（惰性检查）：扫描订阅/组合订阅/文件/远程配置四类对象
+    // 今天 >= deleteDate → 删除；今天 >= disableDate 且未停用 → 停用
+    // 应用启动/数据加载后调用一次，防重入
+    async applyExpiryActions() {
+      if (isExpiryActionsRunning) return;
+      isExpiryActionsRunning = true;
+      try {
+        const today = getLocalDateString();
+        let disabledCount = 0;
+        let deletedCount = 0;
+        let hasChange = false;
+
+        // 订阅与组合订阅处理
+        const handleExpiryItem = async (
+          type: 'sub' | 'collection',
+          item: Sub | Collection,
+        ) => {
+          if (isExpiryDue(item?.deleteDate, today)) {
+            deletedCount++;
+            hasChange = true;
+            await subsApi
+              .deleteSub(type, item.name)
+              .catch((err) => console.log('expiry deleteSub error', err));
+            return;
+          }
+          if (isExpiryDue(item?.disableDate, today) && item.status !== 'disabled') {
+            disabledCount++;
+            hasChange = true;
+            await subsApi
+              .editSub(type, item.name, {
+                name: item.name,
+                status: 'disabled',
+              } as Sub)
+              .catch((err) => console.log('expiry disableSub error', err));
+          }
+        };
+
+        // 文件处理
+        const handleExpiryFile = async (file: any) => {
+          if (isExpiryDue(file?.deleteDate, today)) {
+            deletedCount++;
+            hasChange = true;
+            await filesApi
+              .deleteFile(file.name)
+              .catch((err) => console.log('expiry deleteFile error', err));
+            return;
+          }
+          if (isExpiryDue(file?.disableDate, today) && file.status !== 'disabled') {
+            disabledCount++;
+            hasChange = true;
+            await filesApi
+              .editFile(file.name, { name: file.name, status: 'disabled' })
+              .catch((err) => console.log('expiry disableFile error', err));
+          }
+        };
+
+        // 远程配置处理
+        const artifactsStore = useArtifactsStore();
+        const handleExpiryArtifact = async (artifact: Artifact) => {
+          if (isExpiryDue(artifact?.deleteDate, today)) {
+            deletedCount++;
+            hasChange = true;
+            await artifactsApi
+              .deleteArtifact(artifact.name)
+              .catch((err) => console.log('expiry deleteArtifact error', err));
+            return;
+          }
+          if (isExpiryDue(artifact?.disableDate, today) && artifact.status !== 'disabled') {
+            disabledCount++;
+            hasChange = true;
+            await artifactsApi
+              .editArtifact(artifact.name, {
+                name: artifact.name,
+                status: 'disabled',
+              } as Artifact)
+              .catch((err) => console.log('expiry disableArtifact error', err));
+          }
+        };
+
+        await Promise.all([
+          ...this.subs.map((item) => handleExpiryItem('sub', item)),
+          ...this.collections.map((item) => handleExpiryItem('collection', item)),
+          ...this.files.map((file) => handleExpiryFile(file)),
+          ...artifactsStore.artifacts.map((artifact) => handleExpiryArtifact(artifact)),
+        ]);
+
+        if (hasChange) {
+          // 有变更时刷新列表数据后再提示
+          await this.fetchSubsData();
+          await artifactsStore.fetchArtifactsData();
+          const { showNotify } = useAppNotifyStore();
+          const parts: string[] = [];
+          if (disabledCount > 0) {
+            parts.push(t('subPage.expiryNotify.disabled', { n: disabledCount }));
+          }
+          if (deletedCount > 0) {
+            parts.push(t('subPage.expiryNotify.deleted', { n: deletedCount }));
+          }
+          if (parts.length > 0) {
+            showNotify({ type: 'warning', title: parts.join(' / ') });
+          }
+        }
+      } finally {
+        isExpiryActionsRunning = false;
+      }
     },
     async fetchShareData() {
       await runFrontendRequestTask(() => shareApi.getShares(), 'share.getShares').then((res) => {

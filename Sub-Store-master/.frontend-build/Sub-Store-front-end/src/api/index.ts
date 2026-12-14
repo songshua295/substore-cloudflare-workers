@@ -111,6 +111,15 @@ service.interceptors.response.use(
     if (requestUrl.startsWith('/api/sub/flow') || requestUrl.startsWith('https://api.github.com/'))
       return Promise.resolve(e.response);
 
+    // 管理员令牌被后端修改导致 401：清除本地登录缓存并强制重新登录
+    // （登录组件使用原生 axios，不走本拦截器，因此不会造成循环刷新）
+    if (e.response?.status === 401 && requestUrl.startsWith('/api')) {
+      localStorage.removeItem('adminToken');
+      localStorage.removeItem('adminTokenValidatedAt');
+      window.location.reload();
+      return Promise.reject(e.response || e);
+    }
+
     if (!appNotifyStore)
       appNotifyStore = useAppNotifyStore();
 

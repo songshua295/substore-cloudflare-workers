@@ -149,6 +149,8 @@
             </div>
           </nut-form-item>
           <ImageFitPicker v-model="form.iconFit" :fallback-value="appearanceSetting.iconFit" />
+          <!-- 到期自动停用/删除设置 -->
+          <ExpirySettings v-model="expiryModel" />
           </div>
           <div v-show="!editorTabsEnabled || activeEditorTab === 'content'" class="editor-tab-content">
           <nut-form-item required :label="$t(`specificWord.type`)" prop="type">
@@ -560,6 +562,7 @@ import TagPopup from "@/components/TagPopup.vue";
 import AgeKeyHelper from "@/components/AgeKeyHelper.vue";
 import EditorGroupingTips from "@/components/EditorGroupingTips.vue";
 import ImageFitPicker from "@/components/ImageFitPicker.vue";
+import ExpirySettings from "@/components/ExpirySettings.vue";
 import IconPopup from "@/views/icon/IconPopup.vue";
 import FilePreview from "@/views/FilePreview.vue";
 import DesktopPicker from "@/components/DesktopPicker.vue";
@@ -799,6 +802,10 @@ const form = reactive<any>({
   icon: "",
   isIconColor: true,
   iconFit: undefined,
+  // 到期自动停用/删除：新建默认启用状态
+  status: "enabled",
+  disableDate: null,
+  deleteDate: null,
   source: "local",
   sourceType: "collection",
   sourceName: "",
@@ -809,6 +816,20 @@ const form = reactive<any>({
   type: UNTITLED_MIHOMO_CONFIG_FILE_NAMES.includes(configName) ? MIHOMO_CONFIG_FILE_TYPE : 'file',
 });
 provide("form", form);
+
+// 到期设置双向绑定（映射表单平铺字段 status/disableDate/deleteDate）
+const expiryModel = computed({
+  get: () => ({
+    status: form.status,
+    disableDate: form.disableDate,
+    deleteDate: form.deleteDate,
+  }),
+  set: (value: { status?: string; disableDate?: string | null; deleteDate?: string | null }) => {
+    form.status = value.status ?? "enabled";
+    form.disableDate = value.disableDate ?? null;
+    form.deleteDate = value.deleteDate ?? null;
+  },
+});
 const mihomoConfigFileSourceTypes = ["local", "remote"];
 const mihomoConfigSubscriptionSourceTypes = ["subscription", "collection"];
 const mihomoConfigSourceTypes = [
@@ -924,6 +945,10 @@ watchEffect(() => {
     form.icon = sourceData.icon;
     form.isIconColor = sourceData.isIconColor !== false;
     form.iconFit = normalizeOptionalImageFit(sourceData.iconFit);
+    // 回填到期自动停用/删除字段（缺省视为启用）
+    form.status = sourceData.status ?? "enabled";
+    form.disableDate = sourceData.disableDate ?? null;
+    form.deleteDate = sourceData.deleteDate ?? null;
     form.editorLanguage = sourceData.editorLanguage;
     form["age-public-key"] = sourceData["age-public-key"] || "";
     form.source = sourceData.source || "local";
@@ -1157,6 +1182,22 @@ const submit = () => {
     normalizeProcessByFileType(data);
     if (data.ignoreFailedRemoteFile === "disabled"){
       data.ignoreFailedRemoteFile = false;
+    }
+    // 到期自动停用/删除：状态始终提交；日期为空时新建不提交、编辑置空
+    data.status = data.status || "enabled";
+    if (data.disableDate) {
+      data.disableDate = data.disableDate;
+    } else if (UNTITLED_FILE_NAMES.includes(configName)) {
+      delete data.disableDate;
+    } else {
+      data.disableDate = null;
+    }
+    if (data.deleteDate) {
+      data.deleteDate = data.deleteDate;
+    } else if (UNTITLED_FILE_NAMES.includes(configName)) {
+      delete data.deleteDate;
+    } else {
+      data.deleteDate = null;
     }
 
     let res = null;

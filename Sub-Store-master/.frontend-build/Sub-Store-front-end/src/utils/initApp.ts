@@ -76,6 +76,13 @@ export const initStores = async (
     await settingsStore.fetchSettings();
     await settingsStore.syncLocalAppearanceSetting();
 
+    // 到期自动停用/删除（惰性检查，防重入）：在四类对象数据加载完成后执行
+    try {
+      await subsStore.applyExpiryActions();
+    } catch (expiryError) {
+      console.error('applyExpiryActions error:', expiryError);
+    }
+
     if (needRefreshCache) {
       const { data } = await useEnvApi().refreshCache();
       if (data.status !== "success") {

@@ -50,7 +50,8 @@ import {
   faBars,
   faBoxArchive,
   faShare,
-  faMagnifyingGlass
+  faMagnifyingGlass,
+  faRecycle
 } from '@fortawesome/free-solid-svg-icons';
 
 library.add(faFileImport);
@@ -103,3 +104,4 @@ library.add(faMobileScreenButton);
 library.add(faBoxArchive);
 library.add(faShare);
 library.add(faMagnifyingGlass);
+library.add(faRecycle);

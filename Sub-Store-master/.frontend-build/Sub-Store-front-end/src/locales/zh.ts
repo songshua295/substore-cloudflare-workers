@@ -115,6 +115,8 @@ export default {
       shareManage: '分享管理',
       shareEditor: '分享编辑',
       archive: '已归档',
+      recycle: '回收站',
+      recycleSubs: '订阅回收',
       logs: '后端日志',
       themeSetting: '主题设置',
       moreSetting: '更多设置',
@@ -145,6 +147,7 @@ export default {
     file: '文件',
     share: '分享',
     archive: '归档',
+    recycle: '回收站',
   },
   // 404 页
   notFoundPage: {
@@ -260,6 +263,17 @@ export default {
       noFlowInfo: '无流量信息',
       flowError: '无法获取流量信息',
       noExpiresInfo: '无有效期信息',
+      // 停用/启用相关
+      disabled: '已停用',
+      disable: '停用',
+      enable: '启用',
+      disabledSucceed: '已停用',
+      enabledSucceed: '已启用',
+    },
+    // 到期自动停用/删除 提示
+    expiryNotify: {
+      disabled: '{n} 个订阅已到期停用',
+      deleted: '{n} 个项目已到期删除',
     },
     deleteSub: {
       title: '删除',
@@ -320,6 +334,14 @@ export default {
       btn: {
         compare: '即时预览',
         save: '保存',
+      },
+      // 到期自动停用/删除设置
+      expiry: {
+        autoDisable: '到期自动停用',
+        disableDate: '停用日期',
+        autoDelete: '到期自动删除',
+        deleteDate: '删除日期',
+        disabledHint: '当前已停用，可在列表操作菜单中重新启用',
       },
       editorTabs: {
         basic: '基础',
@@ -1425,6 +1447,51 @@ export default {
       btn: {
         confirm: '彻底删除',
         cancel: '取消',
+      },
+    },
+  },
+  // 回收站页
+  recyclePage: {
+    entry: {
+      subsTitle: '订阅回收',
+      subsDesc: '已删除的订阅会暂存在这里，可恢复或彻底删除',
+    },
+    subsPage: {
+      entry: {
+        deletedAt: '删除时间: {time}',
+        deleteDate: '到期删除: {date}',
+        disableDate: '到期停用: {date}',
+        restore: '恢复',
+        delete: '彻底删除',
+      },
+      selectMode: {
+        selectAll: '全选',
+        clearAll: '取消全选',
+        selectedCount: '已选 {count} 项',
+        restore: '恢复所选',
+        delete: '删除所选',
+      },
+      restore: {
+        succeedNotify: '成功恢复 {count} 项！',
+        failNotify: '恢复失败',
+        result: '成功恢复 {success} 项，失败 {failed} 项',
+        renamedNotify: '{from} 因重名已恢复为 {to}',
+      },
+      delete: {
+        title: '彻底删除',
+        desc: '是否确认彻底删除 {displayName}？删除后不可恢复！',
+        batchTitle: '批量彻底删除',
+        batchDesc: '是否确认彻底删除选中的 {count} 项订阅？删除后不可恢复！',
+        succeedNotify: '彻底删除成功！',
+        failNotify: '彻底删除失败',
+        btn: {
+          confirm: '彻底删除',
+          cancel: '取消',
+        },
+      },
+      empty: {
+        title: '回收站为空',
+        desc: '已删除的订阅会显示在这里',
       },
     },
   },

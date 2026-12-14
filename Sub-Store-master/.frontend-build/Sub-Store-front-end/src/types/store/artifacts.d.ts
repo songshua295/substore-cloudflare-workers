@@ -43,6 +43,10 @@ interface Artifact {
   'age-public-key'?: string;
   updated?: number;
   url?: string;
+  // 到期自动停用/删除相关字段
+  status?: 'enabled' | 'disabled';
+  disableDate?: string;
+  deleteDate?: string;
 }
 
 interface ArtifactForm {

@@ -146,6 +146,8 @@
           </div>
         </nut-form-item>
         <ImageFitPicker v-model="form.iconFit" :fallback-value="appearanceSetting.iconFit" />
+        <!-- 到期自动停用/删除设置（订阅与组合订阅通用） -->
+        <ExpirySettings v-model="expiryModel" />
         </div>
         <div v-show="!editorTabsEnabled || activeEditorTab === 'content'" class="editor-tab-content">
         <template v-if="editType === 'subs'">
@@ -646,6 +648,7 @@ import Regex from "@/views/editor/components/Regex.vue";
 import Script from "@/views/editor/components/Script.vue";
 import IconPopup from "@/views/icon/IconPopup.vue";
 import ImageFitPicker from "@/components/ImageFitPicker.vue";
+import ExpirySettings from "@/components/ExpirySettings.vue";
 import TagPopup from "@/components/TagPopup.vue";
 import AgeKeyHelper from "@/components/AgeKeyHelper.vue";
 import DesktopPicker from "@/components/DesktopPicker.vue";
@@ -983,6 +986,10 @@ const form = reactive<any>({
   icon: "",
   isIconColor: true,
   iconFit: undefined,
+  // 到期自动停用/删除：新建默认启用状态
+  status: "enabled",
+  disableDate: null,
+  deleteDate: null,
   process: [
     {
       type: "Quick Setting Operator",
@@ -990,6 +997,20 @@ const form = reactive<any>({
   ],
 });
 provide("form", form);
+
+// 到期设置双向绑定（映射表单平铺字段 status/disableDate/deleteDate）
+const expiryModel = computed({
+  get: () => ({
+    status: form.status,
+    disableDate: form.disableDate,
+    deleteDate: form.deleteDate,
+  }),
+  set: (value: { status?: string; disableDate?: string | null; deleteDate?: string | null }) => {
+    form.status = value.status ?? "enabled";
+    form.disableDate = value.disableDate ?? null;
+    form.deleteDate = value.deleteDate ?? null;
+  },
+});
 
 // 排除非动作卡片
 const ignoreList = ["Quick Setting Operator"];
@@ -1048,6 +1069,10 @@ watchEffect(() => {
   form.isIconColor = sourceData.isIconColor !== false;
   form.iconFit = normalizeOptionalImageFit(sourceData.iconFit);
   form.editorLanguage = sourceData.editorLanguage;
+  // 回填到期自动停用/删除字段（缺省视为启用）
+  form.status = sourceData.status ?? "enabled";
+  form.disableDate = sourceData.disableDate ?? null;
+  form.deleteDate = sourceData.deleteDate ?? null;
   form.process = newProcess;
   form.noFlow = sourceData.noFlow;
   form.subUserinfo = sourceData.subUserinfo;
@@ -1359,6 +1384,22 @@ const submit = () => {
       data.firstSubFlow = data.firstSubFlow !== false;
     } else {
       delete data.firstSubFlow;
+    }
+    // 到期自动停用/删除：状态始终提交；日期为空时新建不提交、编辑置空
+    data.status = data.status || "enabled";
+    if (data.disableDate) {
+      data.disableDate = data.disableDate;
+    } else if (configName === "UNTITLED") {
+      delete data.disableDate;
+    } else {
+      data.disableDate = null;
+    }
+    if (data.deleteDate) {
+      data.deleteDate = data.deleteDate;
+    } else if (configName === "UNTITLED") {
+      delete data.deleteDate;
+    } else {
+      data.deleteDate = null;
     }
 
     console.log('submit.....\n', data);

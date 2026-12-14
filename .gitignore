@@ -4,6 +4,10 @@ sub-store.json
 sub-store_*.json
 root.json
 
+#运行脚本
+start-substore.bat
+
+
 # Logs
 logs
 *.log

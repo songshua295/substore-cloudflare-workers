@@ -9,6 +9,7 @@ import { gistBackupAction } from '@/restful/miscs';
 import { getArtifactCron, getArtifactIntervalMinutes, formatArtifactLogName, armArtifactInterval } from '@/utils/artifact-cron';
 import { cronMatches } from '@/utils/cron-parser';
 import { downloadFileBuffer } from '@/utils/download';
+import { applyExpiryActions } from '@/utils/expiry';
 import { getWorkerConfig } from '@/worker/config';
 
 async function runCronTask(label, fn) {
@@ -47,6 +48,13 @@ async function runMmdbDownload(countryUrl, asnUrl) {
 export async function runWorkerCron() {
     const now = new Date();
     const config = getWorkerConfig() || {};
+
+    // 到期清理：自动停用/删除到期对象（与前端惰性检查逻辑一致，无到期对象时不产生日志）
+    try {
+        applyExpiryActions();
+    } catch (e) {
+        $.error(`[EXPIRY CLEANUP] error: ${e.message ?? e}`);
+    }
 
     const backend_sync_cron = config.syncCron;
     if (backend_sync_cron && cronMatches(backend_sync_cron, now)) {

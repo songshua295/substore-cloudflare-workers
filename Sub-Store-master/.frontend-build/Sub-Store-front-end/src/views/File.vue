@@ -482,7 +482,9 @@ const shouldShowElement = (element) => {
       includeRemark: shouldSearchListRemark(appearanceSetting.value),
     });
 };
-const filteredFiles = useFilteredDraggableList(files, shouldShowElement);
+// 停用条目在同级内稳定排到末尾
+const disabledToEnd = (item: { status?: string }) => item?.status === "disabled";
+const filteredFiles = useFilteredDraggableList(files, shouldShowElement, disabledToEnd);
 </script>
 
 <style lang="scss" scoped>

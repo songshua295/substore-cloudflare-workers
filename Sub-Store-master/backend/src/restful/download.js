@@ -317,6 +317,16 @@ async function downloadSubscription(req, res) {
         url: '',
     };
     const sub = (_fakeNode || _fakeSub) ? fakeSub : findByName(allSubs, name);
+    // 到期自动停用/手动停用的订阅不允许下载（分享链接同样被拦截）
+    if (sub && sub.status === 'disabled') {
+        $.error(`🌍 Sub-Store 下载订阅失败\n❌ 订阅已停用: ${name}`);
+        failed(
+            res,
+            new InternalServerError('SUB_DISABLED', `订阅已停用: ${name}`),
+            500,
+        );
+        return;
+    }
     if (sub) {
         try {
             const noFlow = req.query.noFlow || sub.noFlow;
@@ -669,6 +679,45 @@ async function downloadCollection(req, res) {
     }
 
     if (collection) {
+        // 组合订阅成员全部停用或为空时拦截下载（停用成员会在生产时被跳过）
+        const allSubsForCheck = $.read(SUBS_KEY);
+        const memberNames = [...(collection.subscriptions || [])];
+        if (
+            Array.isArray(collection.subscriptionTags) &&
+            collection.subscriptionTags.length > 0
+        ) {
+            // 与 produceArtifact 一致：按标签附加成员
+            (allSubsForCheck || []).forEach((sub) => {
+                if (
+                    Array.isArray(sub.tag) &&
+                    sub.tag.length > 0 &&
+                    !memberNames.includes(sub.name) &&
+                    sub.tag.some((t) =>
+                        collection.subscriptionTags.includes(t),
+                    )
+                ) {
+                    memberNames.push(sub.name);
+                }
+            });
+        }
+        const hasActiveMember = (memberNames || []).some((n) => {
+            const memberSub = findByName(allSubsForCheck, n);
+            return memberSub && memberSub.status !== 'disabled';
+        });
+        if (!hasActiveMember) {
+            $.error(
+                `🌍 Sub-Store 下载组合订阅失败\n❌ 组合订阅 ${name} 的成员订阅均已停用或为空`,
+            );
+            failed(
+                res,
+                new InternalServerError(
+                    'SUB_DISABLED',
+                    `组合订阅 ${name} 的成员订阅均已停用或为空`,
+                ),
+                500,
+            );
+            return;
+        }
         try {
             const noFlow = req.query.noFlow || collection.noFlow;
             const output = await produceArtifact({

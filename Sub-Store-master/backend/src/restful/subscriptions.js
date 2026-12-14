@@ -23,6 +23,7 @@ import {
     getRmainingDays,
 } from '@/utils/flow';
 import { archiveSubscription } from '@/utils/archive';
+import { stashSubscriptionToRecycleBin } from '@/utils/recycle';
 import { success, failed } from './response';
 import $ from '@/core/app';
 import { formatDateTime } from '@/utils';
@@ -264,6 +265,12 @@ function getSubscription(req, res) {
     let { raw } = req.query;
     const allSubs = $.read(SUBS_KEY);
     const sub = findByName(allSubs, name);
+    if (!sub) {
+        return res.status(404).json({
+            status: 'failed',
+            error: { type: 'ResourceNotFoundError', message: `Subscription ${name} does not exist!` },
+        });
+    }
     delete sub.subscriptions;
     if (sub) {
         if (raw) {
@@ -366,6 +373,8 @@ function deleteSubscription(req, res) {
         if (shouldArchiveDeletion(req.query.mode)) {
             archiveSubscription(name);
         }
+        // 删除前先把完整对象存入回收站（软删除，支持后续恢复）
+        stashSubscriptionToRecycleBin(name);
         deleteSubscriptionItem(name);
         success(res);
     } catch (error) {

@@ -9,7 +9,7 @@
   >
     <div
       class="sub-item-wrapper"
-      :class="{ 'is-dual-column': props.isDualColumn }"
+      :class="{ 'is-dual-column': props.isDualColumn, 'is-disabled-item': isDisabledItem }"
       :style="{ padding: itemPadding, '--icon-fit': iconFit }"
       @click="handleContentClick"
     >
@@ -25,6 +25,10 @@
         <div class="sub-item-title-wrapper">
           <h3 class="sub-item-title" :title="displayName">
             <span class="sub-item-name">{{ displayName }}</span>
+            <!-- 已停用标记 -->
+            <span v-if="isDisabledItem" class="disabled-tag">
+              {{ t("subPage.subItem.disabled") }}
+            </span>
             <span v-for="item in tag" :key="item" class="tag">
               <nut-tag>{{ item }}</nut-tag>
             </span>
@@ -262,6 +266,8 @@ const displayName = computed(() => {
 });
 const tag = computed(() => artifact.value?.tag || []);
 const remark = computed(() => artifact.value?.remark || "");
+// 当前远程配置是否已停用
+const isDisabledItem = computed(() => artifact.value?.status === "disabled");
 const remarkText = computed(() => {
   if (remark.value) {
     return remark.value;
@@ -665,6 +671,11 @@ watch(isSyncOpen, async () => {
     display: flex;
     flex-direction: column;
 
+    // 已停用条目整体置灰
+    .is-disabled-item & {
+      opacity: 0.55;
+    }
+
     .sub-item-title-wrapper {
       display: flex;
       justify-content: space-between;
@@ -699,6 +710,17 @@ watch(isSyncOpen, async () => {
             font-size: 11px;
             line-height: 1.2;
           }
+        }
+        // 已停用灰色小标签
+        .disabled-tag {
+          flex: 0 0 auto;
+          margin: 0 2px;
+          padding: 1px 4px;
+          border-radius: 4px;
+          font-size: 11px;
+          line-height: 1.4;
+          color: var(--second-text-color);
+          background: var(--divider-color);
         }
       }
 

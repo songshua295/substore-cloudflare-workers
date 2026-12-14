@@ -115,6 +115,8 @@ export default {
       shareManage: "Share",
       shareEditor: "Share Editor",
       archive: "Archived",
+      recycle: "Recycle Bin",
+      recycleSubs: "Recycled Subscriptions",
       logs: "Backend Logs",
       themeSetting: "Theme Setting",
       moreSetting: "More Setting",
@@ -145,6 +147,7 @@ export default {
     file: "File",
     share: "Share",
     archive: "Archived",
+    recycle: "Recycle Bin",
   },
   // 404 页
   notFoundPage: {
@@ -265,6 +268,17 @@ export default {
       noFlowInfo: "No flow info",
       flowError: "Failed to get usage",
       noExpiresInfo: "No expires info",
+      // 停用/启用相关
+      disabled: "Disabled",
+      disable: "Disable",
+      enable: "Enable",
+      disabledSucceed: "Disabled",
+      enabledSucceed: "Enabled",
+    },
+    // 到期自动停用/删除 提示
+    expiryNotify: {
+      disabled: "{n} subscription(s) expired and disabled",
+      deleted: "{n} item(s) expired and deleted",
     },
     deleteSub: {
       title: "Delete",
@@ -326,6 +340,14 @@ export default {
       btn: {
         compare: "Preview",
         save: "Save",
+      },
+      // 到期自动停用/删除设置
+      expiry: {
+        autoDisable: "Auto disable on expiry",
+        disableDate: "Disable date",
+        autoDelete: "Auto delete on expiry",
+        deleteDate: "Delete date",
+        disabledHint: "Currently disabled, re-enable it from the list action menu",
       },
       editorTabs: {
         basic: "Basic",
@@ -1475,6 +1497,51 @@ export default {
       btn: {
         confirm: "Delete permanently",
         cancel: "Cancel",
+      },
+    },
+  },
+  // 回收站页
+  recyclePage: {
+    entry: {
+      subsTitle: "Recycled Subscriptions",
+      subsDesc: "Deleted subscriptions are kept here, restore or delete them permanently",
+    },
+    subsPage: {
+      entry: {
+        deletedAt: "Deleted at: {time}",
+        deleteDate: "Auto delete: {date}",
+        disableDate: "Auto disable: {date}",
+        restore: "Restore",
+        delete: "Delete permanently",
+      },
+      selectMode: {
+        selectAll: "Select All",
+        clearAll: "Clear All",
+        selectedCount: "{count} selected",
+        restore: "Restore",
+        delete: "Delete permanently",
+      },
+      restore: {
+        succeedNotify: "Restored {count} item(s)!",
+        failNotify: "Restore failed",
+        result: "Restored {success}, failed {failed}",
+        renamedNotify: "{from} was restored as {to} due to a name conflict",
+      },
+      delete: {
+        title: "Delete Permanently",
+        desc: "Are you sure you want to permanently delete {displayName}? This cannot be undone.",
+        batchTitle: "Delete Selected Items",
+        batchDesc: "Are you sure you want to permanently delete the selected {count} subscription(s)? This cannot be undone.",
+        succeedNotify: "Deleted permanently!",
+        failNotify: "Delete failed",
+        btn: {
+          confirm: "Delete permanently",
+          cancel: "Cancel",
+        },
+      },
+      empty: {
+        title: "Recycle Bin is empty",
+        desc: "Deleted subscriptions will appear here",
       },
     },
   },

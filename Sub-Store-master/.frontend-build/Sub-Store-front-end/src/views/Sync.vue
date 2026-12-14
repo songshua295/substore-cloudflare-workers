@@ -570,7 +570,9 @@ const shouldShowElement = (element: Artifact) => {
       includeRemark: shouldSearchListRemark(appearanceSetting.value),
     });
 };
-const filteredArtifacts = useFilteredDraggableList(artifacts, shouldShowElement);
+// 停用条目在同级内稳定排到末尾
+const disabledToEnd = (item: { status?: string }) => item?.status === "disabled";
+const filteredArtifacts = useFilteredDraggableList(artifacts, shouldShowElement, disabledToEnd);
 </script>
 
 <style lang="scss" scoped>
