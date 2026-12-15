@@ -352,7 +352,16 @@ export const useSubsStore = defineStore('subsStore', {
         }
         if (res?.data?.status === 'success') {
           const index = this[type].findIndex(item => item.name === name);
-          this[type][index] = res.data.data;
+          if (index === -1) return;
+          const previous = this[type][index];
+          const next = res.data.data;
+          if (!previous || !next) return;
+          // 服务端未返回 status 时保留本地值，避免圆点状态丢失
+          if (next.status === undefined && previous.status !== undefined) {
+            next.status = previous.status;
+          }
+          // 原地更新，保持数组项位置与引用稳定（顺序由列表层控制）
+          Object.assign(previous, next);
         } 
       } catch (error) {
         console.log('updateOneData error', error);

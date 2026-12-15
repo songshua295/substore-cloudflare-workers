@@ -196,13 +196,7 @@ export default function express({ substore: $, port, host }) {
                     message: `Internal Server Error: ${err}`,
                     // 线上排查：请求带 &debug=1 时回传完整堆栈
                     ...(req.query?.debug === '1'
-                        ? {
-                              stack: (err.stack ?? String(err)).split('\n'),
-                              build: globalThis.__subStoreBuildMarker,
-                          }
-                        : {}),
-                    ...(globalThis.__subStoreEvalTraces?.length
-                        ? { evalTraces: globalThis.__subStoreEvalTraces }
+                        ? { stack: (err.stack ?? String(err)).split('\n') }
                         : {}),
                 });
             };
@@ -256,9 +250,11 @@ export default function express({ substore: $, port, host }) {
 
     // Cloudflare Workers support: dispatch a fetch Request-like plain object
     // and resolve a { status, body, headers } payload.
-    let workerResponseResolver = null;
+    // 注意：resolver 必须按请求传递（不能用模块级单变量）——并发请求下
+    // 全局变量会被后到的请求覆盖，前者的 Promise 永远无法结算，
+    // miniflare/workerd 报 "Promise will never complete"。
 
-    const dispatchWorker = (request) => {
+    const dispatchWorker = (request, resolver) => {
         let { method, url, headers, body } = request;
         headers = formatHeaders(headers);
         if (/json/i.test(headers['content-type'] ?? '')) {
@@ -269,12 +265,12 @@ export default function express({ substore: $, port, host }) {
         const { path, query } = extractURL(url);
         const cors = applyCors(headers.origin, method);
         if (!cors.allowed) {
-            const res = Response();
+            const res = Response(cors.headers, resolver);
             res.status(403).send('CORS origin not allowed');
             return;
         }
         if (cors.preflight) {
-            const res = Response(cors.headers);
+            const res = Response(cors.headers, resolver);
             res.status(200).end();
             return;
         }
@@ -298,7 +294,7 @@ export default function express({ substore: $, port, host }) {
         }
         if (handler) {
             const next = () => {
-                dispatchWorker(request);
+                dispatchWorker(request, resolver);
             };
             const req = {
                 method,
@@ -313,7 +309,7 @@ export default function express({ substore: $, port, host }) {
                 subStoreShareToken: request.subStoreShareToken,
                 arguments: request.arguments,
             };
-            const res = Response(cors.headers);
+            const res = Response(cors.headers, resolver);
             const cb = handler.callback;
 
             const errFunc = (err) => {
@@ -324,13 +320,7 @@ export default function express({ substore: $, port, host }) {
                     message: `Internal Server Error: ${err}`,
                     // 线上排查：请求带 &debug=1 时回传完整堆栈
                     ...(req.query?.debug === '1'
-                        ? {
-                              stack: (err.stack ?? String(err)).split('\n'),
-                              build: globalThis.__subStoreBuildMarker,
-                          }
-                        : {}),
-                    ...(globalThis.__subStoreEvalTraces?.length
-                        ? { evalTraces: globalThis.__subStoreEvalTraces }
+                        ? { stack: (err.stack ?? String(err)).split('\n') }
                         : {}),
                 });
             };
@@ -345,7 +335,7 @@ export default function express({ substore: $, port, host }) {
                 }
             }
         } else {
-            const res = Response(cors.headers);
+            const res = Response(cors.headers, resolver);
             res.status(404).json({
                 status: 'failed',
                 message: 'ERROR: 404 not found',
@@ -355,28 +345,29 @@ export default function express({ substore: $, port, host }) {
 
     app.handle = (request) => {
         return new Promise((resolve) => {
-            workerResponseResolver = resolve;
+            // 同一请求内只结算一次，防止 handler 重复 send 造成异常行为
+            let settled = false;
+            const safeResolve = (payload) => {
+                if (!settled) {
+                    settled = true;
+                    resolve(payload);
+                }
+            };
             try {
-                dispatchWorker(request);
+                dispatchWorker(request, safeResolve);
             } catch (err) {
                 // 记录完整堆栈，便于定位线上错误
                 $.error(`[APP HANDLE ERROR] ${err.stack ?? err}`);
-                resolve({
+                safeResolve({
                     status: 500,
                     body: JSON.stringify({
                         status: 'failed',
                         message: `Internal Server Error: ${err}`,
-                        debug: '1',
-                        build: globalThis.__subStoreBuildMarker,
-                        ...(globalThis.__subStoreEvalTraces?.length
-                            ? { evalTraces: globalThis.__subStoreEvalTraces }
-                            : {}),
                     }),
                     headers: {},
                 });
             }
         }).then((payload) => {
-            workerResponseResolver = null;
             return new NativeResponse(payload.body ?? '', {
                 status: payload.status || 200,
                 headers: payload.headers || {},
@@ -395,7 +386,7 @@ export default function express({ substore: $, port, host }) {
         }
     }
 
-    function Response(corsHeaders = {}) {
+    function Response(corsHeaders = {}, resolver = null) {
         let statusCode = 200;
         const { isQX, isLoon, isSurge, isGUIforCores, isEgern, isWorker } =
             ENV();
@@ -426,7 +417,7 @@ export default function express({ substore: $, port, host }) {
                     headers,
                 };
                 if (isWorker) {
-                    workerResponseResolver?.(response);
+                    resolver?.(response);
                 } else if (isQX || isGUIforCores) {
                     $done(response);
                 } else if (isLoon || isSurge || isEgern) {

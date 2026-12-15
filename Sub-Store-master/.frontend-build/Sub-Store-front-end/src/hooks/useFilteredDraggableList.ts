@@ -40,15 +40,21 @@ export const useFilteredDraggableList = <T>(
   source: Ref<T[]>,
   shouldInclude: (item: T) => boolean,
   shouldToEnd?: (item: T) => boolean,
+  isPinnedToEnd?: (item: T) => boolean,
 ) => {
   return computed<T[]>({
-    // 过滤后若提供了 shouldToEnd，则在同级内把命中项稳定排到末尾
+    // 过滤后若提供了 shouldToEnd，则在同级内把命中项稳定排到末尾。
+    // 若提供 isPinnedToEnd，则以它作为排序依据（用于冻结本次会话的分组，
+    // 让状态切换只影响圆点/置灰，不立即改变顺序）。
     get: () => {
       const visibleItems = source.value.filter(shouldInclude);
       if (!shouldToEnd) {
         return visibleItems;
       }
-      return partitionToEnd(visibleItems, shouldToEnd);
+      return partitionToEnd(
+        visibleItems,
+        isPinnedToEnd ?? shouldToEnd,
+      );
     },
     set: (reorderedVisibleItems) => {
       source.value = mergeVisibleOrder(

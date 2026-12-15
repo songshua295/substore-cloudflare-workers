@@ -34,6 +34,19 @@
         </template>
       </nut-tabbar-item>
 
+      <nut-tabbar-item
+        v-show="shouldShowRecycleTab"
+        class="tabbar-item"
+        to="/recycle"
+      >
+        <template #icon>
+          <font-awesome-icon
+            class="tabbar-share-icon"
+            icon="fa-solid fa-recycle"
+          />
+        </template>
+      </nut-tabbar-item>
+
       <nut-tabbar-item class="tabbar-item" to="/my" icon="setting" :dot="env.hasNewVersion"/>
     </nut-tabbar>
   </div>
@@ -48,8 +61,21 @@
   import { onBeforeRouteUpdate, useRoute } from 'vue-router';
 
   const route = useRoute();
-  const routeList = ['/subs', '/files', '/sync', '/shares', '/my'];
-  const activeTab = ref(routeList.indexOf(route.path));
+  const routeList = ['/subs', '/files', '/sync', '/shares', '/recycle', '/my'];
+
+  // 子路由（如 /recycle/subs）回退匹配到所属一级 tab，避免高亮丢失
+  const matchRouteIndex = (path: string) => {
+    const exact = routeList.indexOf(path);
+    if (exact !== -1) return exact;
+    if (path.includes('/recycle')) return 4;
+    if (path.includes('/subs')) return 0;
+    if (path.includes('/files')) return 1;
+    if (path.includes('/sync')) return 2;
+    if (path.includes('/shares')) return 3;
+    if (path.includes('/my')) return 5;
+    return -1;
+  };
+  const activeTab = ref(matchRouteIndex(route.path));
   const { isWideScreenNarrowModeActive } = useWideScreenNarrowMode();
 
 
@@ -93,6 +119,9 @@
   const shouldShowShareTab = computed(() => {
     return !!env.value?.feature?.share && !shouldHideShareTab.value;
   });
+  const shouldShowRecycleTab = computed(() => {
+    return !!env.value?.feature?.recycle;
+  });
 
   const {
     bottomSafeArea,
@@ -105,7 +134,7 @@
     paddingBottom: bottomSafeArea.value + 'px',
   };
   onBeforeRouteUpdate((to, from, next) => {
-    activeTab.value = routeList.indexOf(to.path);
+    activeTab.value = matchRouteIndex(to.path);
     // const scrollTop = document.documentElement.scrollTop || document.body.scrollTop
     // globalStore.setSavedPositions(from.path, { left: 0, top: scrollTop })
     next();

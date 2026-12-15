@@ -162,13 +162,16 @@
             <button v-else class="refresh-sub-flow" @click.stop="onClickEdit">
               <font-awesome-icon icon="fa-solid fa-pen-nib" />
             </button>
-            <!-- 停用/启用 -->
+            <!-- 启用状态圆点开关：绿色=启用，灰色=停用，点击切换（编辑按钮右侧） -->
             <button
-              class="copy-sub-link"
+              class="status-dot-btn"
+              :class="{ 'is-off': isDisabledItem, 'is-loading': statusToggling }"
+              :disabled="statusToggling"
               :title="isDisabledItem ? t('subPage.subItem.enable') : t('subPage.subItem.disable')"
+              :aria-label="isDisabledItem ? t('subPage.subItem.enable') : t('subPage.subItem.disable')"
               @click.stop="onClickToggleStatus"
             >
-              <font-awesome-icon :icon="isDisabledItem ? 'fa-solid fa-circle-play' : 'fa-solid fa-circle-pause'" />
+              <span class="status-dot"></span>
             </button>
             <!-- 打开侧边栏 -->
             <button
@@ -833,15 +836,26 @@ const onDeleteConfirm = async (mode: DeleteMode = "permanent") => {
 
 // 当前条目是否已停用
 const isDisabledItem = computed(() => props[props.type]?.status === "disabled");
+// 状态切换请求进行中（防止快速重复点击）
+const statusToggling = ref(false);
 
-// 停用/启用切换：仅提交 status 字段，成功后刷新该条目并提示
+// 停用/启用切换：先立即更新本地状态（圆点/置灰即时响应，顺序由列表排序快照保持），
+// 再提交后端；失败时回滚本地状态。
 const onClickToggleStatus = async () => {
+  if (statusToggling.value) return;
+  statusToggling.value = true;
+  const target = props[props.type];
+  const previousStatus = target?.status;
+  const nextStatus = isDisabledItem.value ? "enabled" : "disabled";
+  if (target) {
+    target.status = nextStatus;
+  }
   try {
-    const nextStatus = isDisabledItem.value ? "enabled" : "disabled";
     await subsApi.editSub(props.type, name, {
       name,
       status: nextStatus,
     } as Sub);
+    // 拉取最新完整数据（原地合并，不替换项、不改变列表顺序）
     await subsStore.updateOneData(props.type, name);
     showNotify({
       type: "success",
@@ -851,10 +865,15 @@ const onClickToggleStatus = async () => {
           : t("subPage.subItem.enabledSucceed"),
     });
   } catch (e) {
+    if (target) {
+      target.status = previousStatus;
+    }
     showNotify({
       type: "danger",
       title: e?.response?.data?.error?.message ?? `${e}`,
     });
+  } finally {
+    statusToggling.value = false;
   }
 };
 
@@ -1175,16 +1194,50 @@ const refreshSubFlowsIfNeeded = async () => {
       .refresh-sub-flow {
         background-color: transparent;
         border: none;
-        padding: 11px 6px;
-        margin: -11px 0;
+        padding: 9px 4px;
+        margin: -9px 0;
         cursor: pointer;
         display: inline-flex;
         justify-content: center;
         align-items: center;
         svg {
-          width: 16px;
-          height: 16px;
+          width: 13px;
+          height: 13px;
           color: var(--comment-text-color);
+        }
+      }
+
+      // 启用状态圆点开关（紧邻复制按钮右侧）
+      .status-dot-btn {
+        background-color: transparent;
+        border: none;
+        padding: 9px 4px;
+        margin: -9px 0;
+        cursor: pointer;
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+
+        .status-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background-color: #22c55e;
+          box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+          transition: background-color 0.2s, transform 0.15s;
+        }
+
+        &:hover .status-dot {
+          transform: scale(1.25);
+        }
+
+        &.is-off .status-dot {
+          background-color: var(--lowest-text-color, #9ca3af);
+        }
+
+        &.is-loading {
+          cursor: wait;
+          opacity: 0.5;
         }
       }
 

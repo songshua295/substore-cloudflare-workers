@@ -24,7 +24,7 @@
         <div class="title-btn">
           <p class="add-sub-panel-title">{{ $t(`subPage.addSubTitle`) }}</p>
           <p class="add-sub-panel-title or">{{ $t(`specificWord.or`) }}</p>
-          <input ref="fileInput" type="file" accept="application/json,text/json,.json" style="display: none" @change="fileChange">
+          <input ref="fileInput" type="file" multiple accept="application/json,text/json,.json" style="display: none" @change="fileChange">
           <nut-button
             class="upload-btn"
             plain
@@ -251,7 +251,7 @@
 <script lang="ts" setup>
 import { Dialog } from '@nutui/nutui';
 import { storeToRefs } from "pinia";
-import { computed, onMounted, ref, toRaw, watch } from "vue";
+import { computed, onMounted, reactive, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from 'vue-router';
 import draggable from "vuedraggable";
@@ -557,8 +557,41 @@ const shouldShowElement = (element) => {
 };
 // 停用条目在同级内稳定排到末尾
 const disabledToEnd = (item: { status?: string }) => item?.status === "disabled";
-const filteredSubs = useFilteredDraggableList(subs, shouldShowElement, disabledToEnd);
-const filteredCollections = useFilteredDraggableList(collections, shouldShowElement, disabledToEnd);
+// 本次页面会话的排序分组快照：状态切换后仍按旧分组排序，
+// 因此圆点/置灰立即变化，列表顺序保持不变；下次刷新/重新进入页面后按新状态重排。
+const sortPins = reactive<{ subs: Record<string, boolean>; collections: Record<string, boolean> }>({
+  subs: {},
+  collections: {},
+});
+const snapshotSortPins = (type: "subs" | "collections", list: any[]) => {
+  const map: Record<string, boolean> = {};
+  (list || []).forEach((item) => {
+    map[item.name] = item?.status === "disabled";
+  });
+  sortPins[type] = map;
+};
+// 列表数据加载/刷新完成后重建快照（此时顺序也是按最新状态排好的）
+watch(
+  subs,
+  (list) => {
+    if (Array.isArray(list) && list.length) snapshotSortPins("subs", list);
+  },
+  { immediate: true },
+);
+watch(
+  collections,
+  (list) => {
+    if (Array.isArray(list)) snapshotSortPins("collections", list);
+  },
+  { immediate: true },
+);
+const isPinnedToEnd = (type: "subs" | "collections") => (item: { name?: string; status?: string }) => {
+  const pinned = sortPins[type]?.[item.name as string];
+  // 快照中不存在的新条目回退到实时状态
+  return pinned === undefined ? item?.status === "disabled" : pinned;
+};
+const filteredSubs = useFilteredDraggableList(subs, shouldShowElement, disabledToEnd, isPinnedToEnd("subs"));
+const filteredCollections = useFilteredDraggableList(collections, shouldShowElement, disabledToEnd, isPinnedToEnd("collections"));
 const upload = async() => {
   try {
     fileInput.value.click();
@@ -567,48 +600,129 @@ const upload = async() => {
   }
 };
 
-const fileChange = async (event) => {
-  const file = event.target.files[0];
-  if(!file) return;
-  try {
-    restoreIsLoading.value = true;
-    const reader = new FileReader();
-    reader.readAsText(file);
-    reader.onload = async () => {
-      const item = JSON.parse(String(reader.result));
-      const suffix = new Date().getTime();
-      item.name += `_${suffix}`;
-      item.displayName += `_${suffix}`;
-      item['display-name'] = item.displayName;
-      const res = await subsApi.createSub(item.subscriptions ? 'collections' : 'subs', item);
-      // await subsStore.fetchSubsData();
-      
-      // const res = await useSettingsApi().restoreSettings({ content: String(reader.result) });
-      if (res?.data?.status === "success") {
-        await initStores(false, true, true);
-        showNotify({
-          type: "success",
-          title: t(`subPage.import.succeed`),
-        });
-        addSubBtnIsVisible.value = false;
-      } else {
-        throw new Error('restore failed');
-      }
-    };
+// 内容签名（键排序归一化），用于判断"完全重复"
+const subSignature = (obj) => {
+  const norm = (v) => {
+    if (Array.isArray(v)) return v.map(norm);
+    if (v && typeof v === 'object') {
+      return Object.keys(v)
+        .sort()
+        .reduce((acc, k) => {
+          acc[k] = norm(v[k]);
+          return acc;
+        }, {});
+    }
+    return v;
+  };
+  return JSON.stringify(norm(obj));
+};
 
-    reader.onerror = e => {
-      throw e;
-    };
-    
-  } catch (e) {
-    showNotify({
-      type: "danger",
-      title: t(`subPage.import.failed`, { e: e.message ?? e }),
-    });
-    console.error(e);
-  } finally {
-    restoreIsLoading.value = false;
+// 校验导入项格式，返回错误原因（通过则返回 null）
+const validateImportedSub = (item) => {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return t(`subPage.import.invalidObject`);
   }
+  if (typeof item.name !== 'string' || !item.name.trim()) {
+    return t(`subPage.import.missingName`);
+  }
+  const hasSubs = Array.isArray(item.subscriptions);
+  const hasUrl = typeof item.url === 'string' && !!item.url.trim();
+  if (!hasSubs && !hasUrl) {
+    return t(`subPage.import.missingContent`);
+  }
+  return null;
+};
+
+const fileChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  // 清空选择，允许再次选择同一文件
+  input.value = '';
+  if (!files.length) return;
+  restoreIsLoading.value = true;
+
+  const okNames: string[] = [];
+  const failedList: string[] = [];
+  const dupList: string[] = [];
+  const seenInBatch = new Set<string>();
+  const existingSigs = new Set<string>(
+    [...(subsStore.subs || []), ...(subsStore.collections || [])].map(
+      subSignature,
+    ),
+  );
+
+  for (const file of files) {
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (e) {
+      failedList.push(`${file.name}: ${t(`subPage.import.parseError`)}`);
+      continue;
+    }
+    const invalidReason = validateImportedSub(parsed);
+    if (invalidReason) {
+      failedList.push(`${file.name}: ${invalidReason}`);
+      continue;
+    }
+    const sig = subSignature(parsed);
+    if (seenInBatch.has(sig)) {
+      dupList.push(`${file.name} (${t(`subPage.import.dupInBatch`)})`);
+      continue;
+    }
+    seenInBatch.add(sig);
+    if (existingSigs.has(sig)) {
+      dupList.push(`${file.name} (${t(`subPage.import.dupExists`)})`);
+      continue;
+    }
+
+    try {
+      const suffix = new Date().getTime();
+      const item = { ...parsed };
+      item.name += `_${suffix}`;
+      item.displayName = `${item.displayName || parsed.name}_${suffix}`;
+      item['display-name'] = item.displayName;
+      const res = await subsApi.createSub(
+        item.subscriptions ? 'collections' : 'subs',
+        item,
+      );
+      if (res?.data?.status === 'success') {
+        okNames.push(parsed.name);
+        existingSigs.add(sig);
+      } else {
+        failedList.push(
+          `${file.name}: ${res?.data?.error?.message || t(`subPage.import.failed`, { e: '' })}`,
+        );
+      }
+    } catch (e) {
+      failedList.push(`${file.name}: ${e.message ?? e}`);
+    }
+  }
+
+  const lines: string[] = [];
+  if (okNames.length) {
+    lines.push(t(`subPage.import.okCount`, { n: okNames.length }));
+  }
+  if (dupList.length) {
+    lines.push(
+      `${t(`subPage.import.dupCount`, { n: dupList.length })}\n${dupList.join('\n')}`,
+    );
+  }
+  if (failedList.length) {
+    lines.push(
+      `${t(`subPage.import.failCount`, { n: failedList.length })}\n${failedList.join('\n')}`,
+    );
+  }
+  if (okNames.length) {
+    await initStores(false, true, true);
+    addSubBtnIsVisible.value = false;
+  }
+  showNotify({
+    type: failedList.length ? 'danger' : dupList.length ? 'warning' : 'success',
+    title: t(`subPage.import.multiResult`),
+    content: lines.join('\n\n') || t(`subPage.import.failed`, { e: '' }),
+    duration: 8000,
+  });
+  restoreIsLoading.value = false;
 };
 const importTips = () => {
   addSubBtnIsVisible.value = false;

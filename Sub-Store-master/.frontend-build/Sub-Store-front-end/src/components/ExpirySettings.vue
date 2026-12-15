@@ -6,20 +6,19 @@
     </div>
 
     <!-- 到期自动停用 -->
-    <div class="expiry-settings__row">
-      <div class="expiry-settings__label">
-        {{ t("editorPage.subConfig.expiry.autoDisable") }}
+    <nut-form-item
+      :label="t('editorPage.subConfig.expiry.autoDisable')"
+      class="expiry-row"
+    >
+      <div class="switch-wrapper">
+        <nut-switch v-model="disableEnabled" :disable="isDisabled" />
       </div>
-      <nut-switch
-        v-model="disableEnabled"
-        :disable="isDisabled"
-        size="normal"
-      />
-    </div>
-    <div v-if="disableEnabled" class="expiry-settings__date-row">
-      <span class="expiry-settings__date-label">
-        {{ t("editorPage.subConfig.expiry.disableDate") }}
-      </span>
+    </nut-form-item>
+    <nut-form-item
+      v-if="disableEnabled"
+      :label="t('editorPage.subConfig.expiry.disableDate')"
+      class="expiry-row expiry-row--date"
+    >
       <VueDatePicker
         v-model="disableDateModel"
         class="expiry-settings__picker"
@@ -36,23 +35,22 @@
         teleport="body"
         position="right"
       />
-    </div>
+    </nut-form-item>
 
     <!-- 到期自动删除 -->
-    <div class="expiry-settings__row">
-      <div class="expiry-settings__label">
-        {{ t("editorPage.subConfig.expiry.autoDelete") }}
+    <nut-form-item
+      :label="t('editorPage.subConfig.expiry.autoDelete')"
+      class="expiry-row"
+    >
+      <div class="switch-wrapper">
+        <nut-switch v-model="deleteEnabled" :disable="isDisabled" />
       </div>
-      <nut-switch
-        v-model="deleteEnabled"
-        :disable="isDisabled"
-        size="normal"
-      />
-    </div>
-    <div v-if="deleteEnabled" class="expiry-settings__date-row">
-      <span class="expiry-settings__date-label">
-        {{ t("editorPage.subConfig.expiry.deleteDate") }}
-      </span>
+    </nut-form-item>
+    <nut-form-item
+      v-if="deleteEnabled"
+      :label="t('editorPage.subConfig.expiry.deleteDate')"
+      class="expiry-row expiry-row--date"
+    >
       <VueDatePicker
         v-model="deleteDateModel"
         class="expiry-settings__picker"
@@ -69,7 +67,7 @@
         teleport="body"
         position="right"
       />
-    </div>
+    </nut-form-item>
   </div>
 </template>
 
@@ -188,37 +186,25 @@ const deleteDateModel = computed<string | null>({
   line-height: 18px;
 }
 
-.expiry-settings__row {
-  display: flex;
-  align-items: center;
+// 与编辑页同层级条目（ignore-failed-wrapper）保持一致的行样式
+.expiry-row {
+  flex-direction: row;
   justify-content: space-between;
-  min-height: 40px;
-  width: 100%;
+  :deep(.nut-form-item__label) {
+    width: auto;
+  }
+  .switch-wrapper {
+    display: flex;
+    justify-content: flex-end;
+  }
 }
 
-.expiry-settings__label {
-  font-size: 14px;
-  color: var(--primary-text-color);
-}
-
-.expiry-settings__date-row {
-  display: flex;
-  align-items: center;
+.expiry-row--date .switch-wrapper {
   justify-content: flex-end;
-  gap: 8px;
-  width: 100%;
-  margin-bottom: 8px;
-}
-
-.expiry-settings__date-label {
-  flex: none;
-  font-size: 12px;
-  color: var(--second-text-color);
 }
 
 .expiry-settings__picker {
-  flex: 1 1 auto;
-  min-width: 0;
+  width: 180px;
   max-width: 180px;
 }
 
