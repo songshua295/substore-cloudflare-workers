@@ -1,5 +1,6 @@
 import { Buffer } from 'buffer';
-import peggy from 'peggy';
+// 解析器由 scripts/generate-peggy-parsers.mjs 在构建时预生成（原因见 surge.js 顶部注释）。
+import generated from './generated/qx.generated.js';
 
 function decodeQxAlpn(raw) {
     if (typeof raw !== 'string') return undefined;
@@ -322,7 +323,6 @@ bool = b:("true"/"false") { return b === "true" }
 let parser;
 export default function getParser() {
     if (!parser) {
-        const generated = peggy.generate(grammars);
         parser = {
             parse(input, options) {
                 const proxy = generated.parse(input, {

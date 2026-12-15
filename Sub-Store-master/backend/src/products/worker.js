@@ -13,36 +13,94 @@ import {
     verifyAdminToken,
 } from '@/worker/config';
 
-let readyPromise = null;
+let backendReady = false;
+
+// 生产排查：workerd 禁止字符串代码生成（eval/new Function）。
+// 用 defineProperty 强制替换全局 eval 与 Function 构造器，捕获非法调用的
+// 入参与调用堆栈，随 500 响应带出，用于精确定位残余的动态求值点。
+// 定位完成后移除本段。
+const evalTraces = [];
+function __recordEvalTrace(caller, code, e) {
+    evalTraces.push({
+        caller: String(caller ?? ''),
+        code: String(code ?? '').slice(0, 300),
+        stack: String(new Error().stack ?? '').slice(0, 1200),
+        error: String(e),
+    });
+    if (evalTraces.length > 10) evalTraces.shift();
+}
+try {
+    const origEval = globalThis.eval;
+    const patchedEval = function (code, ...rest) {
+        try {
+            return (0, origEval)(code, ...rest);
+        } catch (e) {
+            __recordEvalTrace('eval', code, e);
+            throw e;
+        }
+    };
+    Object.defineProperty(globalThis, 'eval', {
+        value: patchedEval,
+        writable: true,
+        configurable: true,
+    });
+} catch (e) {
+    evalTraces.push({ patch: 'eval', error: String(e) });
+}
+try {
+    const origFunction = Function;
+    const patchedFunction = function (...args) {
+        try {
+            // 裸调用 Function('...') 与 new Function('...') 等价
+            return origFunction.apply(this, args);
+        } catch (e) {
+            __recordEvalTrace('Function', args.join(','), e);
+            throw e;
+        }
+    };
+    patchedFunction.prototype = origFunction.prototype;
+    Object.defineProperty(globalThis, 'Function', {
+        value: patchedFunction,
+        writable: true,
+        configurable: true,
+    });
+} catch (e) {
+    evalTraces.push({ patch: 'Function', error: String(e) });
+}
+globalThis.__subStoreEvalTraces = evalTraces;
+globalThis.__subStoreBuildMarker = 'evaltrace-v3';
 
 async function ensureReady(env) {
-    if (!readyPromise) {
-        readyPromise = (async () => {
-            try {
-                // nodejs_compat_populate_process_env fills process.env from
-                // vars; this also covers secrets when that flag is absent.
-                if (typeof process !== 'undefined' && process.env) {
-                    for (const [k, v] of Object.entries(env || {})) {
-                        if (typeof v === 'string' && process.env[k] === undefined) {
-                            process.env[k] = v;
-                        }
-                    }
-                }
-                await initD1Storage($, env.DB);
-                $.app = serve();
-                migrate();
-                await ensureWorkerConfig();
-                // 启动期的初始化写入（空集合、秘密路径等）必须在首次请求的
-                // reloadD1Storage 之前落盘，否则会被整体清空丢失
-                await flushD1Storage($);
-                $.info('[BACKEND] Workers backend initialized');
-            } catch (e) {
-                readyPromise = null;
-                throw e;
-            }
-        })();
+    // 不缓存跨请求的初始化 Promise：workerd 默认禁止结算由已结束请求创建的
+    // Promise（请求被取消/中止时初始化 Promise 会变成永远无法结算的僵尸，
+    // 后续所有请求都会报 "created by a request that has since ended"）。
+    // 这里只缓存布尔结果，初始化在当前请求内完成；失败时下个请求自动重试。
+    if (backendReady) {
+        return;
     }
-    return readyPromise;
+    try {
+        // nodejs_compat_populate_process_env fills process.env from
+        // vars; this also covers secrets when that flag is absent.
+        if (typeof process !== 'undefined' && process.env) {
+            for (const [k, v] of Object.entries(env || {})) {
+                if (typeof v === 'string' && process.env[k] === undefined) {
+                    process.env[k] = v;
+                }
+            }
+        }
+        await initD1Storage($, env.DB);
+        $.app = serve();
+        migrate();
+        await ensureWorkerConfig();
+        // 启动期的初始化写入（空集合、秘密路径等）必须在首次请求的
+        // reloadD1Storage 之前落盘，否则会被整体清空丢失
+        await flushD1Storage($);
+        $.info('[BACKEND] Workers backend initialized');
+        backendReady = true;
+    } catch (e) {
+        $.error(`[BACKEND] init failed: ${e.message ?? e}`);
+        throw e;
+    }
 }
 
 async function assetsOr404(request, env) {
@@ -223,6 +281,10 @@ export default {
                 JSON.stringify({
                     status: 'failed',
                     message: `Internal Server Error: ${e.message ?? e}`,
+                    build: globalThis.__subStoreBuildMarker,
+                    ...(globalThis.__subStoreEvalTraces?.length
+                        ? { evalTraces: globalThis.__subStoreEvalTraces }
+                        : {}),
                 }),
                 {
                     status: 500,

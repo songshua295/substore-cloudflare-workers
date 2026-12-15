@@ -30,7 +30,12 @@
   // 每分钟唤醒一次，由 src/worker/cron.js 判断各 cron 表达式是否到期（UTC）
   "triggers": {
     "crons": ["* * * * *"]
-  }
+  },
+  // 自定义域绑定到本 worker：此前该域名绑在旧版本 worker 上，
+  // 导致自定义域始终返回修复前的代码（如通知 eval 崩溃）。
+  "routes": [
+    { "pattern": "substore.tz6b.cc.cd", "custom_domain": true }
+  ]
   // 唯一需要手动配置的密钥（secrets）:
   //   SUB_STORE_ADMIN_TOKEN — 管理员令牌，用于 /api/worker/config
   // 其余配置（秘密路径、各 cron、MMDB 地址）首次启动自动生成并存入 D1，

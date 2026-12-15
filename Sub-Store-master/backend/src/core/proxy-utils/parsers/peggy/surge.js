@@ -1,4 +1,7 @@
-import peggy from 'peggy';
+// 解析器由 scripts/generate-peggy-parsers.mjs 在构建时预生成：
+// workerd 生产环境禁止 eval/new Function，不能在运行时调用 peggy.generate()。
+// 修改下方 grammars 后需重新运行生成脚本。
+import generated from './generated/surge.generated.js';
 import { normalizeInlineEchConfigList } from '../../ech-utils';
 import { setSurgeXhttpOption } from '../../surge-xhttp';
 
@@ -803,7 +806,6 @@ others = comma [^=,]+ equals [^=,]+
 let parser;
 export default function getParser() {
     if (!parser) {
-        const generated = peggy.generate(grammars);
         parser = {
             parse: (input) =>
                 generated.parse(input, {

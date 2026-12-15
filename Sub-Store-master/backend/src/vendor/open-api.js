@@ -345,7 +345,14 @@ export class OpenAPI {
                 (mediaURL ? `\n多媒体: ${mediaURL}` : '');
             console.log(`[Notify] ${title}\n${subtitle}\n${content_}\n\n`);
 
-            let push = eval('process.env.SUB_STORE_PUSH_SERVICE');
+            // 此分支在 Workers 上同样执行（isNode || isWorker），而 workerd
+            // 禁止 eval：订阅下载失败走通知时会在这里抛
+            // "EvalError: Code generation from strings disallowed for this
+            // context"，导致整个请求 500。改为安全读取环境变量。
+            let push;
+            if (typeof process !== 'undefined') {
+                push = process.env?.SUB_STORE_PUSH_SERVICE;
+            }
             if (push) {
                 if (/^https?:\/\//.test(push)) {
                     // 处理 HTTP/HTTPS URL

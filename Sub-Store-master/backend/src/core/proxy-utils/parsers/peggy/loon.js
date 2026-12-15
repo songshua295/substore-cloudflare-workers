@@ -1,5 +1,6 @@
 import { Buffer } from 'buffer';
-import peggy from 'peggy';
+// 解析器由 scripts/generate-peggy-parsers.mjs 在构建时预生成（原因见 surge.js 顶部注释）。
+import generated from './generated/loon.generated.js';
 import { getLoonGrpcSettings, LOON_TROJAN_GRPC_H2C } from '../../loon-grpc';
 import { getLoonXhttpAlpnSettings, setLoonXhttpOption } from '../../loon-xhttp';
 
@@ -407,7 +408,6 @@ function decodeGeckoPassword(value) {
 let parser;
 export default function getParser() {
     if (!parser) {
-        const generated = peggy.generate(grammars);
         parser = {
             parse: (input) =>
                 generated.parse(input, {

@@ -14,7 +14,7 @@
     "esbuild:dev": "node esbuild-dev.js",
     "bundle:esbuild": "node bundle-esbuild.js",
     "changelog": "conventional-changelog -p cli -i CHANGELOG.md -s",
-    "build:worker": "node bundle-worker.js",
+    "build:worker": "node scripts/generate-peggy-parsers.mjs && node bundle-worker.js",
     "worker:setup": "node scripts/worker-setup.js",
     "worker:dev": "wrangler dev -c cloudflare/wrangler.jsonc",
     "worker:deploy": "wrangler deploy -c cloudflare/wrangler.jsonc"

@@ -189,9 +189,21 @@ export default function express({ substore: $, port, host }) {
             const cb = handler.callback;
 
             const errFunc = (err) => {
+                // 记录完整堆栈，便于定位线上错误
+                $.error(`[REQUEST ERROR] ${err.stack ?? err}`);
                 res.status(500).json({
                     status: 'failed',
                     message: `Internal Server Error: ${err}`,
+                    // 线上排查：请求带 &debug=1 时回传完整堆栈
+                    ...(req.query?.debug === '1'
+                        ? {
+                              stack: (err.stack ?? String(err)).split('\n'),
+                              build: globalThis.__subStoreBuildMarker,
+                          }
+                        : {}),
+                    ...(globalThis.__subStoreEvalTraces?.length
+                        ? { evalTraces: globalThis.__subStoreEvalTraces }
+                        : {}),
                 });
             };
 
@@ -305,9 +317,21 @@ export default function express({ substore: $, port, host }) {
             const cb = handler.callback;
 
             const errFunc = (err) => {
+                // 记录完整堆栈，便于定位线上错误
+                $.error(`[REQUEST ERROR] ${err.stack ?? err}`);
                 res.status(500).json({
                     status: 'failed',
                     message: `Internal Server Error: ${err}`,
+                    // 线上排查：请求带 &debug=1 时回传完整堆栈
+                    ...(req.query?.debug === '1'
+                        ? {
+                              stack: (err.stack ?? String(err)).split('\n'),
+                              build: globalThis.__subStoreBuildMarker,
+                          }
+                        : {}),
+                    ...(globalThis.__subStoreEvalTraces?.length
+                        ? { evalTraces: globalThis.__subStoreEvalTraces }
+                        : {}),
                 });
             };
 
@@ -335,11 +359,18 @@ export default function express({ substore: $, port, host }) {
             try {
                 dispatchWorker(request);
             } catch (err) {
+                // 记录完整堆栈，便于定位线上错误
+                $.error(`[APP HANDLE ERROR] ${err.stack ?? err}`);
                 resolve({
                     status: 500,
                     body: JSON.stringify({
                         status: 'failed',
                         message: `Internal Server Error: ${err}`,
+                        debug: '1',
+                        build: globalThis.__subStoreBuildMarker,
+                        ...(globalThis.__subStoreEvalTraces?.length
+                            ? { evalTraces: globalThis.__subStoreEvalTraces }
+                            : {}),
                     }),
                     headers: {},
                 });
