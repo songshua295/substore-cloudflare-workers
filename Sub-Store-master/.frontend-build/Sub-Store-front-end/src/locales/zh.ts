@@ -812,6 +812,17 @@ export default {
           tipsDes:
             '对名字重复的节点进行操作（移除/重命名）。重命名模式下，会自动为重名节点添加序号，序号样式和位置可以自定义。同时序号和名字之间的连接符也可以自定义',
         },
+        'Subscription Name Operator': {
+          label: '订阅名前缀',
+          position: { options: ['前缀', '后缀'], des: '位置' },
+          separator: {
+            des: '分隔符',
+            placeholder: '订阅名与节点名之间的分隔符，默认为空格',
+          },
+          tipsTitle: '订阅名前缀操作提示',
+          tipsDes:
+            '使用节点所属的订阅名（组合订阅中为成员订阅名）作为节点名的前缀或后缀。不依赖脚本，可在 Workers 上使用。',
+        },
         'Script Filter': {
           label: '脚本过滤',
           options: ['远程链接', '本地内容'],
@@ -1678,6 +1689,7 @@ export default {
     showFloatingAddButton: '显示悬浮添加按钮',
     displayPreviewInWebPage: '在网页中预览',
     invalidShareFakeNode: '无效分享返回假节点(防客户端缓存)',
+    autoDisableOnFlowExceeded: '刷新后单个订阅流量超出额度自动停用',
     tabBar: '隐藏 "Gist 同步" 页',
     tabBar2: '隐藏 "文件" 页',
     tabBar3: '隐藏 "分享" 页',

@@ -79,6 +79,7 @@ interface SettingsPostData {
     createItemPosition?: CreateItemPosition; // 新建条目插入位置
     displayPreviewInWebPage?: boolean; // 在网页中预览
     invalidShareFakeNode?: boolean; // 无效分享返回假节点(防客户端缓存)
+    autoDisableOnFlowExceeded?: boolean; // 刷新后单个订阅流量超出额度自动停用
     istabBar?: boolean; // 隐藏 "Gist 同步" 页
     istabBar2?: boolean; // 隐藏 "文件" 页
     istabBar3?: boolean; // 隐藏 "分享" 页

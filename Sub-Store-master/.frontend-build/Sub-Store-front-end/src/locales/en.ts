@@ -787,6 +787,17 @@ export default {
           tipsTitle: "Handle Duplicate Tips",
           tipsDes: "Node deduplication operation instructions",
         },
+        "Subscription Name Operator": {
+          label: "Subscription Name",
+          position: { options: ["Prefix", "Suffix"], des: "Position" },
+          separator: {
+            des: "Separator",
+            placeholder: "Separator between subscription name and node name, default is a space",
+          },
+          tipsTitle: "Subscription Name Tips",
+          tipsDes:
+            "Use the subscription name (member subscription name in a collection) as the node name prefix or suffix. Works on Workers without scripts.",
+        },
         "Script Filter": {
           label: "Script Filter",
           options: ["Remote Link", "Local Content"],
@@ -1729,6 +1740,7 @@ export default {
     showFloatingAddButton: "Show floating add button",
     displayPreviewInWebPage: 'Display preview in web page',
     invalidShareFakeNode: "Invalid share returns fake info(to prevent caching)",
+    autoDisableOnFlowExceeded: "Auto-disable a subscription when its traffic quota is exceeded after refresh",
     tabBar: 'Hide "Sync" Page',
     tabBar2: 'Hide "File" Page',
     tabBar3: 'Hide "Share" Page',

@@ -45,14 +45,18 @@
         <div v-show="!editorTabsEnabled || activeEditorTab === 'display'" class="editor-tab-content">
         <!-- name -->
         <nut-form-item
-          required
+          :required="editType !== 'subs'"
           :label="$t(`editorPage.subConfig.basic.name.label`)"
           prop="name"
           :rules="[
-            {
-              required: true,
-              message: $t(`editorPage.subConfig.basic.name.isEmpty`),
-            },
+            ...(editType === 'subs'
+              ? []
+              : [
+                  {
+                    required: true,
+                    message: $t(`editorPage.subConfig.basic.name.isEmpty`),
+                  },
+                ]),
             {
               validator: nameValidator,
               message: $t(`editorPage.subConfig.basic.name.isInvalid`),
@@ -197,7 +201,7 @@
             </template>
             <nut-textarea
               class="textarea-wrapper"
-              @blur="customerBlurValidate('url')"
+              @blur="onUrlBlur"
               @change="strTrim('url')"
               v-model="form.url"
               :autosize="{ maxHeight: 110, minHeight: 50 }"
@@ -646,6 +650,7 @@ import FilterSelect from "@/views/editor/components/FilterSelect.vue";
 import HandleDuplicate from "@/views/editor/components/HandleDuplicate.vue";
 import Regex from "@/views/editor/components/Regex.vue";
 import Script from "@/views/editor/components/Script.vue";
+import SubscriptionNameOperator from "@/views/editor/components/SubscriptionNameOperator.vue";
 import IconPopup from "@/views/icon/IconPopup.vue";
 import ImageFitPicker from "@/components/ImageFitPicker.vue";
 import ExpirySettings from "@/components/ExpirySettings.vue";
@@ -1143,6 +1148,9 @@ watchEffect(() => {
           case "Handle Duplicate Operator":
             action.component = shallowRef(HandleDuplicate);
             break;
+          case "Subscription Name Operator":
+            action.component = shallowRef(SubscriptionNameOperator);
+            break;
           case "Script Filter":
           case "Script Operator":
           case "Response Transformer":
@@ -1341,8 +1349,16 @@ const submit = () => {
       cover: true,
       duration: 1500,
     });
+    // 新建单条订阅且未填写名称: 先尝试从 URL 自动获取
+    if (configName === "UNTITLED" && editType === "subs" && !form.name) {
+      await autoFillFromUrl();
+    }
     // 如果验证成功，开始保存/修改
     const data: any = JSON.parse(JSON.stringify(toRaw(form)));
+    if (configName === "UNTITLED" && editType === "subs" && !data.name) {
+      data.name =
+        deriveNameFromUrl(getFirstRemoteUrl()) || `sub_${Date.now()}`;
+    }
     const iconFit = normalizeOptionalImageFit(form.iconFit);
     if (iconFit) {
       data.iconFit = iconFit;
@@ -1487,6 +1503,59 @@ const urlValidator = (val: string): Promise<boolean> => {
       form[prop] = form[prop].trim();
     }
   }
+  // 新建单条订阅: 根据 URL 自动获取订阅名称与到期时间
+  const urlMetaFetching = ref(false);
+  const lastMetaUrl = ref("");
+  const getFirstRemoteUrl = () => {
+    return (
+      `${form.url || ""}`
+        .split(/[\r\n]+/)
+        .map((i: string) => i.trim())
+        .filter((i: string) => i.length)[0] || ""
+    );
+  };
+  const deriveNameFromUrl = (url: string) => {
+    try {
+      return new URL(url).hostname.replace(/^www\./i, "");
+    } catch (e) {
+      return "";
+    }
+  };
+  const formatDateFromUnix = (unix: number) => {
+    const date = new Date(Number(unix) * 1000);
+    if (Number.isNaN(date.getTime())) return "";
+    const month = `${date.getMonth() + 1}`.padStart(2, "0");
+    const day = `${date.getDate()}`.padStart(2, "0");
+    return `${date.getFullYear()}-${month}-${day}`;
+  };
+  const autoFillFromUrl = async () => {
+    if (configName !== "UNTITLED" || editType !== "subs" || form.source !== "remote") return;
+    const url = getFirstRemoteUrl();
+    if (!/^https?:\/\//i.test(url)) return;
+    if (urlMetaFetching.value || lastMetaUrl.value === url) return;
+    urlMetaFetching.value = true;
+    lastMetaUrl.value = url;
+    try {
+      const res = await subsApi.getSubMeta({ url, ua: form.ua || undefined });
+      const data = res?.data?.status === "success" ? res.data.data : null;
+      if (!data) return;
+      if (!form.name) {
+        form.name = data.name || deriveNameFromUrl(url);
+      }
+      if (!form.disableDate && data.flow?.expires) {
+        const disableDate = formatDateFromUnix(data.flow.expires);
+        if (disableDate) form.disableDate = disableDate;
+      }
+    } catch (e) {
+      console.warn("fetch subscription meta failed", e);
+    } finally {
+      urlMetaFetching.value = false;
+    }
+  };
+  const onUrlBlur = () => {
+    customerBlurValidate("url");
+    autoFillFromUrl();
+  };
   // 图标
   const subIcon = computed(() => {
     if (form.icon) {

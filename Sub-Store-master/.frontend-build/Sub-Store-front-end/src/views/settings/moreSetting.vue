@@ -136,6 +136,15 @@
     </nut-cell-group>
 
     <nut-cell-group>
+      <nut-cell :title="$t(`moreSettingPage.autoDisableOnFlowExceeded`)" class="cell-item">
+        <template v-slot:link>
+          <nut-switch class="my-switch" v-model="autoDisableOnFlowExceeded" size="mini"
+            @change="setAutoDisableOnFlowExceeded" />
+        </template>
+      </nut-cell>
+    </nut-cell-group>
+
+    <nut-cell-group>
       <nut-cell class="cell-item" :title="$t(`moreSettingPage.createItemPosition.title`)" :desc="createItemPositionName"
         @click="()=>{showCreateItemPositionPicker=true}" is-link>
       </nut-cell>
@@ -257,6 +266,7 @@
   const createItemPositionValue = ref<CreateItemPosition[]>(['bottom']);
   const awDisplayPreviewInWebPage = ref(true);
   const invalidShareFakeNode = ref(false);
+  const autoDisableOnFlowExceeded = ref(false);
   const awtabBar = ref(true);
   const awtabBar2 = ref(true);
   const awtabBar3 = ref(false);
@@ -478,6 +488,13 @@
     }
     changeAppearanceSetting({ appearanceSetting: data });
   };
+  const setAutoDisableOnFlowExceeded = (value: boolean) => {
+    const data = {
+      ...appearanceSetting.value,
+      autoDisableOnFlowExceeded: value
+    }
+    changeAppearanceSetting({ appearanceSetting: data });
+  };
   const settabBar = (istabBar: boolean) => {
     // globalStore.settabBar(istabBar);
     const data = {
@@ -693,6 +710,7 @@
     createItemPositionValue.value = [appearanceSetting.value.createItemPosition || 'bottom'];
     awDisplayPreviewInWebPage.value = appearanceSetting.value.displayPreviewInWebPage;
     invalidShareFakeNode.value = appearanceSetting.value.invalidShareFakeNode;
+    autoDisableOnFlowExceeded.value = appearanceSetting.value.autoDisableOnFlowExceeded ?? false;
     awtabBar.value = appearanceSetting.value.istabBar;
     awtabBar2.value = appearanceSetting.value.istabBar2;
     awtabBar3.value = appearanceSetting.value.istabBar3 ?? false;

@@ -11,6 +11,7 @@ export function getFlowField(headers) {
     let sub = '';
     let webPage = '';
     let planName = '';
+    let profileTitle = '';
     for (let k of keys) {
         const lower = k.toLowerCase();
         if (lower === 'subscription-userinfo') {
@@ -19,12 +20,39 @@ export function getFlowField(headers) {
             webPage = headers[k];
         } else if (lower === 'plan-name') {
             planName = headers[k];
+        } else if (lower === 'profile-title') {
+            profileTitle = headers[k];
         }
     }
 
     return `${sub || ''}${
         webPage ? `; app_url=${encodeURIComponent(webPage)}` : ''
-    }${planName ? `; plan_name=${encodeURIComponent(planName)}` : ''}`;
+    }${planName ? `; plan_name=${encodeURIComponent(planName)}` : ''}${
+        profileTitle ? `; title=${encodeURIComponent(profileTitle)}` : ''
+    }`;
+}
+
+// 从流量头信息中解析订阅名称（profile-title，支持 base64: 前缀）
+export function parseProfileTitle(flowHeaders) {
+    const match = `${flowHeaders || ''}`.match(/title=(.*?)\s*?(;|$)/);
+    if (!match) return '';
+    let value = match[1];
+    try {
+        value = decodeURIComponent(value);
+    } catch (e) {
+        // 保持原值
+    }
+    const base64Match = value.match(/^base64:(.*)$/i);
+    if (base64Match) {
+        try {
+            const binary = atob(base64Match[1].trim());
+            const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+            value = new TextDecoder('utf-8').decode(bytes);
+        } catch (e) {
+            // 保持原值
+        }
+    }
+    return `${value || ''}`.trim();
 }
 export async function getFlowHeaders(
     rawUrl,
@@ -329,11 +357,13 @@ export function parseFlowHeaders(flowHeaders) {
     const downloadMatch = flowHeaders.match(
         /download=([-+]?)([0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?)/,
     );
-    const download = Number(downloadMatch[1] + downloadMatch[2]);
+    const download = downloadMatch
+        ? Number(downloadMatch[1] + downloadMatch[2])
+        : 0;
     const totalMatch = flowHeaders.match(
         /total=([-+]?)([0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?)/,
     );
-    const total = Number(totalMatch[1] + totalMatch[2]);
+    const total = totalMatch ? Number(totalMatch[1] + totalMatch[2]) : 0;
 
     // optional expire timestamp
     const expireMatch = flowHeaders.match(

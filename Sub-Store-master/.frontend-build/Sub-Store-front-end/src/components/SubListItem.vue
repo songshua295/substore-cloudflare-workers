@@ -1055,6 +1055,9 @@ const onClickRefresh = async () => {
     console.error(e);
   }
   await refreshSubFlowsIfNeeded()
+  if (props.type === 'sub') {
+    await subsStore.updateOneData(props.type, name)
+  }
   Toast.hide("refresh");
   showNotify({ title: t("globalNotify.refresh.succeed") });
 };

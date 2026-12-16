@@ -5,6 +5,7 @@ import Regex from '@/views/editor/components/Regex.vue';
 import HandleDuplicate from '@/views/editor/components/HandleDuplicate.vue';
 import Script from '@/views/editor/components/Script.vue';
 import AddProxiesFromSubscription from '@/views/editor/components/AddProxiesFromSubscription.vue';
+import SubscriptionNameOperator from '@/views/editor/components/SubscriptionNameOperator.vue';
 
 export const addItem = (
   form,
@@ -62,6 +63,18 @@ export const addItem = (
           position: 'back',
           template: '0 1 2 3 4 5 6 7 8 9',
           field: ['name'],
+        },
+        customName
+      });
+      break;
+    case 'Subscription Name Operator':
+      obj.component = shallowRef(SubscriptionNameOperator);
+      form.process.push({
+        id,
+        type,
+        args: args ?? {
+          position: 'front',
+          separator: ' ',
         },
         customName
       });

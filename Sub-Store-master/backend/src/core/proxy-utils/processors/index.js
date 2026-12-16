@@ -1545,6 +1545,28 @@ function ScriptFilter(
     };
 }
 
+// 用订阅名/组合订阅名作为节点名前缀或后缀, 不依赖脚本执行, 可在 Workers 使用
+function SubscriptionNameOperator({ position = 'front', separator = ' ' } = {}) {
+    const sep = typeof separator === 'string' ? separator : ' ';
+    return {
+        name: 'Subscription Name Operator',
+        func: (proxies) => {
+            if (!Array.isArray(proxies)) return proxies;
+            return proxies.map((proxy) => {
+                if (!proxy || typeof proxy.name !== 'string') return proxy;
+                const sourceName =
+                    proxy._subName || proxy._collectionName || '';
+                if (!sourceName) return proxy;
+                proxy.name =
+                    position === 'back'
+                        ? `${proxy.name}${sep}${sourceName}`
+                        : `${sourceName}${sep}${proxy.name}`;
+                return proxy;
+            });
+        },
+    };
+}
+
 function ResponseTransformer(
     script,
     targetPlatform,
@@ -1605,6 +1627,7 @@ export default {
     'Regex Rename Operator': RegexRenameOperator,
     'Regex Delete Operator': RegexDeleteOperator,
     'Script Operator': ScriptOperator,
+    'Subscription Name Operator': SubscriptionNameOperator,
     [ADD_PROXIES_FROM_SUBSCRIPTION_OPERATOR]:
         AddProxiesFromSubscriptionOperator,
     [RESPONSE_TRANSFORMER]: ResponseTransformer,

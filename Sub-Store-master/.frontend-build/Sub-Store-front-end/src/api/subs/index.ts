@@ -43,6 +43,16 @@ export function useSubsApi() {
         signal,
       });
     },
+    getSubMeta: (params: {
+      url: string;
+      ua?: string;
+    }): AxiosPromise<MyAxiosRes> => {
+      return request({
+        url: '/api/sub/meta',
+        method: 'get',
+        params,
+      });
+    },
     getSubInfo: (data: NodeInfo): AxiosPromise<MyAxiosRes> => {
       return request({
         url: `/api/utils/node-info`,

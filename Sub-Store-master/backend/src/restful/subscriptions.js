@@ -21,7 +21,9 @@ import {
     getFlowHeaders,
     parseFlowHeaders,
     getRmainingDays,
+    parseProfileTitle,
 } from '@/utils/flow';
+import { applyFlowQuotaAction } from '@/utils/flow-quota';
 import { archiveSubscription } from '@/utils/archive';
 import { stashSubscriptionToRecycleBin } from '@/utils/recycle';
 import { success, failed } from './response';
@@ -29,11 +31,13 @@ import $ from '@/core/app';
 import { formatDateTime } from '@/utils';
 import { maskAgeSecretInUrl, normalizeAgePublicKeyConfig } from '@/utils/age';
 import { normalizeEditorLanguageConfig } from '@/utils/editor-language';
+import download from '@/utils/download';
 
 if (!Array.isArray($.read(SUBS_KEY))) $.write([], SUBS_KEY);
 
 export default function register($app) {
     $app.get('/api/sub/flow/:name', getFlowInfo);
+    $app.get('/api/sub/meta', getSubMeta);
 
     $app.route('/api/sub/:name')
         .get(getSubscription)
@@ -104,8 +108,10 @@ async function getFlowInfo(req, res) {
                 subUserInfo = sub.subUserinfo;
             }
             try {
+                const parsedFlow = parseFlowHeaders(subUserInfo);
+                applyFlowQuotaAction(name, parsedFlow);
                 success(res, {
-                    ...parseFlowHeaders(subUserInfo),
+                    ...parsedFlow,
                 });
             } catch (e) {
                 $.error(
@@ -224,6 +230,7 @@ async function getFlowInfo(req, res) {
             if (remainingDays != null) {
                 result.remainingDays = remainingDays;
             }
+            applyFlowQuotaAction(name, result);
             success(res, result);
         } catch (e) {
             $.error(
@@ -246,6 +253,121 @@ async function getFlowInfo(req, res) {
             new NetworkError(
                 `URL_NOT_ACCESSIBLE`,
                 `The URL for subscription ${name} is inaccessible.`,
+            ),
+        );
+    }
+}
+
+// 从订阅文件内容中尝试提取名称(JSON 的 name / YAML 顶层 name)
+function extractNameFromContent(raw) {
+    const text = `${raw || ''}`.trim();
+    if (!text) return '';
+    try {
+        const json = JSON.parse(text);
+        const candidates = [
+            json?.name,
+            json?.['display-name'],
+            json?.displayName,
+        ];
+        const found = candidates.find(
+            (value) => typeof value === 'string' && value.trim(),
+        );
+        if (found) return found.trim();
+    } catch (e) {
+        // 非 JSON, 继续尝试 YAML
+    }
+    const match = text.match(/^name:\s*['"]?(.+?)['"]?\s*$/m);
+    return match ? match[1].trim() : '';
+}
+
+// 新建单条订阅时, 根据来源 URL 自动获取订阅名称与流量信息(到期时间等)
+async function getSubMeta(req, res) {
+    try {
+        const url = `${req.query.url || ''}`
+            .split(/[\r\n]+/)
+            .map((i) => i.trim())
+            .filter((i) => i.length)?.[0] || '';
+        if (!/^https?:\/\//i.test(url)) {
+            failed(
+                res,
+                new RequestInvalidError(
+                    'INVALID_URL',
+                    'URL must start with http(s)://',
+                ),
+            );
+            return;
+        }
+
+        let flowHeaders = '';
+        try {
+            flowHeaders = await getFlowHeaders(
+                url,
+                req.query.ua || undefined,
+                undefined,
+                undefined,
+            );
+        } catch (e) {
+            $.error(
+                `获取订阅信息失败 ${maskAgeSecretInUrl(url)}: ${
+                    e.message ?? e
+                }`,
+            );
+        }
+
+        let flow;
+        if (flowHeaders && /download=/.test(flowHeaders)) {
+            try {
+                flow = parseFlowHeaders(flowHeaders);
+            } catch (e) {
+                flow = undefined;
+            }
+        }
+
+        let fallbackName = '';
+        try {
+            fallbackName = new URL(url).hostname.replace(/^www\./i, '');
+        } catch (e) {
+            fallbackName = '';
+        }
+
+        let name = parseProfileTitle(flowHeaders);
+        if (!name) {
+            try {
+                const downloaded = await download(
+                    url,
+                    req.query.ua || undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    true,
+                    undefined,
+                    { returnRaw: true },
+                );
+                const raw =
+                    typeof downloaded === 'string'
+                        ? downloaded
+                        : downloaded?.raw ?? downloaded?.result;
+                name = extractNameFromContent(raw);
+            } catch (e) {
+                $.error(
+                    `获取订阅内容名称失败 ${maskAgeSecretInUrl(url)}: ${
+                        e.message ?? e
+                    }`,
+                );
+            }
+        }
+
+        success(res, {
+            name: `${name || fallbackName}`.replace(/\//g, '_').trim(),
+            flow,
+        });
+    } catch (e) {
+        failed(
+            res,
+            new NetworkError(
+                'URL_NOT_ACCESSIBLE',
+                `Failed to fetch subscription meta: ${e.message ?? e}`,
             ),
         );
     }
@@ -312,6 +434,10 @@ function updateSubscription(req, res) {
             ...oldSub,
             ...sub,
         };
+        // 手动切换启用/停用时清除流量超额标记, 避免与自动停用状态混淆
+        if (sub.status && sub.status !== oldSub.status) {
+            delete newSub.flowExceeded;
+        }
         normalizeAgePublicKeyConfig(newSub);
         normalizeEditorLanguageConfig(newSub);
         $.info(`正在更新订阅： ${name}`);

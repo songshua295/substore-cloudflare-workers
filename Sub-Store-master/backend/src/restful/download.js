@@ -2,6 +2,7 @@ import { getPlatformFromHeaders } from '@/utils/user-agent';
 import { COLLECTIONS_KEY, SUBS_KEY } from '@/constants';
 import { findByName } from '@/utils/database';
 import { getFlowHeaders, normalizeFlowHeader } from '@/utils/flow';
+import { applyFlowQuotaAction } from '@/utils/flow-quota';
 import $ from '@/core/app';
 import { failed } from '@/restful/response';
 import {
@@ -318,7 +319,8 @@ async function downloadSubscription(req, res) {
     };
     const sub = (_fakeNode || _fakeSub) ? fakeSub : findByName(allSubs, name);
     // 到期自动停用/手动停用的订阅不允许下载（分享链接同样被拦截）
-    if (sub && sub.status === 'disabled') {
+    // 因流量超额而自动停用的订阅仍允许下载, 以便继续刷新并检测剩余流量
+    if (sub && sub.status === 'disabled' && !sub.flowExceeded) {
         $.error(`🌍 Sub-Store 下载订阅失败\n❌ 订阅已停用: ${name}`);
         failed(
             res,
@@ -483,6 +485,20 @@ async function downloadSubscription(req, res) {
                 }
                 if (headers?.['plan-name']) {
                     res.set('plan-name', headers['plan-name']);
+                }
+            }
+
+            if (sub && !_fakeNode && !_fakeSub) {
+                const localFlow =
+                    typeof sub.subUserinfo === 'string' &&
+                    !/^https?:\/\//.test(sub.subUserinfo)
+                        ? sub.subUserinfo
+                        : '';
+                const quotaFlow = [flowInfo, localFlow]
+                    .filter((i) => i)
+                    .join('; ');
+                if (quotaFlow) {
+                    applyFlowQuotaAction(name, quotaFlow);
                 }
             }
 

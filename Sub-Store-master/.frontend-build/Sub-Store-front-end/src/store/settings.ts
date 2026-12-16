@@ -259,6 +259,7 @@ export const useSettingsStore = defineStore("settingsStore", {
         createItemPosition: "bottom",
         displayPreviewInWebPage: true,
         invalidShareFakeNode: false,
+        autoDisableOnFlowExceeded: false,
         istabBar: getCachedAppearanceBoolean(TAB_BAR_CACHE_STORAGE_KEY, "istabBar") ?? false,
         istabBar2: getCachedAppearanceBoolean(TAB_BAR2_CACHE_STORAGE_KEY, "istabBar2") ?? false,
         istabBar3: getCachedAppearanceBoolean(TAB_BAR3_CACHE_STORAGE_KEY, "istabBar3") ?? false,
@@ -320,6 +321,7 @@ export const useSettingsStore = defineStore("settingsStore", {
       this.appearanceSetting.createItemPosition = appearanceSetting?.createItemPosition ?? "bottom";
       this.appearanceSetting.displayPreviewInWebPage = appearanceSetting?.displayPreviewInWebPage ?? true;
       this.appearanceSetting.invalidShareFakeNode = appearanceSetting?.invalidShareFakeNode ?? false;
+      this.appearanceSetting.autoDisableOnFlowExceeded = appearanceSetting?.autoDisableOnFlowExceeded ?? false;
       this.appearanceSetting.istabBar = appearanceSetting?.istabBar ?? "";
       this.appearanceSetting.istabBar2 = appearanceSetting?.istabBar2 ?? "";
       this.appearanceSetting.istabBar3 = appearanceSetting?.istabBar3 ?? false;
