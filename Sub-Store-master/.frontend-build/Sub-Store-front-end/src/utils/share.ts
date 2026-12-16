@@ -487,12 +487,14 @@ export const getSharePublicUrl = ({
 }) => {
   const normalizedShareBaseUrl = normalizeShareBaseUrl(shareBaseUrl);
 
-  if (!normalizedShareBaseUrl && !secretPath.startsWith('/')) {
+  // 空 secretPath 表示同源部署（/share 直接挂在根路径），此时直接用 host 拼接即可。
+  // 只有 secretPath 非空且未以 / 开头才视为配置异常。
+  if (!normalizedShareBaseUrl && secretPath && !secretPath.startsWith('/')) {
     throw new Error('INVALID_SECRET_PATH');
   }
 
   const publicHost = normalizedShareBaseUrl
-    || (host.endsWith(secretPath) ? host.slice(0, -secretPath.length) : host);
+    || (secretPath && host.endsWith(secretPath) ? host.slice(0, -secretPath.length) : host);
 
   return `${publicHost}/share/${type}/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`;
 };

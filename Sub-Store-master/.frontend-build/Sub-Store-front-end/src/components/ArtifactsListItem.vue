@@ -343,8 +343,7 @@ const sourceUrl = computed(() => {
   }
   if (artifact.value.type === "file") {
     const path = `/api/file/${encodeURIComponent(artifact.value.source)}`;
-    const url = `${host.value}${path}`;
-    return url;
+    return appendAdminToken(`${host.value}${path}`);
   }
   const query = new URLSearchParams();
   if (artifact.value.platform !== null) {

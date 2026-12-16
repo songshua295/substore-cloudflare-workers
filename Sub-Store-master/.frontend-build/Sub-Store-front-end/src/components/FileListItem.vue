@@ -268,6 +268,7 @@
   import { storeToRefs } from 'pinia';
   import { computed, ref, toRaw } from 'vue';
   import { copyText } from '@/utils/clipboard';
+  import { appendAdminToken } from '@/utils/adminToken';
   import { useI18n } from 'vue-i18n';
   import { useRouter, useRoute } from 'vue-router';
   import { useHostAPI } from '@/hooks/useHostAPI';
@@ -649,7 +650,7 @@
   };
   const onClickCopyLink = async () => {
     const path = `/api/file/${encodeURIComponent(name)}`;
-    const url = `${host.value}${path}`;
+    const url = appendAdminToken(`${host.value}${path}`);
 
     try {
       await copyText(url);

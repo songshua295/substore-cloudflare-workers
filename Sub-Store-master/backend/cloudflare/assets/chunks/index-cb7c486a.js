@@ -1,0 +1,1 @@
+import{an as e}from"./main-f4039592.js";function r(){return{getEntries:()=>e({url:"/api/recycle",method:"get"}),restoreEntries:r=>e({url:"/api/recycle/restore",method:"post",data:r}),purgeEntries:r=>e({url:"/api/recycle/purge",method:"post",data:r})}}export{r as u};

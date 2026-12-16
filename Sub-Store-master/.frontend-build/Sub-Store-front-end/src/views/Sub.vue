@@ -676,10 +676,8 @@ const fileChange = async (event: Event) => {
     }
 
     try {
-      const suffix = new Date().getTime();
       const item = { ...parsed };
-      item.name += `_${suffix}`;
-      item.displayName = `${item.displayName || parsed.name}_${suffix}`;
+      item.displayName = item.displayName || parsed.name;
       item['display-name'] = item.displayName;
       const res = await subsApi.createSub(
         item.subscriptions ? 'collections' : 'subs',
