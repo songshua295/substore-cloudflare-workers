@@ -333,6 +333,15 @@ async function downloadSubscription(req, res) {
     if (sub) {
         try {
             const noFlow = req.query.noFlow || sub.noFlow;
+            // 预览来源请求（浏览器打开 /preview 页触发的下载）默认不查询流量,
+            // 跳过多余的 getFlowHeaders 子请求与流量额度 D1 读写。
+            const isPreviewRequest =
+                req.query.preview === '1' ||
+                req.query.preview === 'true' ||
+                /\/preview(\/|\?|$)/.test(
+                    `${req.headers.referer || req.headers.referrer || ''}`,
+                );
+            const effNoFlow = !!noFlow || isPreviewRequest;
             const passThroughUA = sub.passThroughUA;
             if (passThroughUA) {
                 $.info(
@@ -430,7 +439,7 @@ async function downloadSubscription(req, res) {
                         }
                     }
                     if (
-                        !noFlow &&
+                        !effNoFlow &&
                         !$arguments.noFlow &&
                         /^https?/.test(url)
                     ) {
@@ -470,7 +479,7 @@ async function downloadSubscription(req, res) {
                     );
                 }
             }
-            if (!noFlow && sub.subUserinfo) {
+            if (!effNoFlow && sub.subUserinfo) {
                 let subUserInfo;
                 if (/^https?:\/\//.test(sub.subUserinfo)) {
                     try {
@@ -513,7 +522,7 @@ async function downloadSubscription(req, res) {
                 }
             }
 
-            if (sub && !_fakeNode && !_fakeSub) {
+            if (!effNoFlow && sub && !_fakeNode && !_fakeSub) {
                 const localFlow =
                     typeof sub.subUserinfo === 'string' &&
                     !/^https?:\/\//.test(sub.subUserinfo)

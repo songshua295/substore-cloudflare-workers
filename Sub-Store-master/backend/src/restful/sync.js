@@ -342,7 +342,7 @@ async function produceArtifact({
                                     awaitCustomCache,
                                     noCache || sub.noCache,
                                     true,
-                                    { returnRaw: true, noFlow: skipFlow },
+                                    { returnRaw: true, noFlow: skipFlow, selfHost: $options?._req?.headers?.host },
                                 );
                             } catch (err) {
                                 errors[url] = err;
@@ -407,7 +407,7 @@ async function produceArtifact({
                                     awaitCustomCache,
                                     noCache || sub.noCache,
                                     true,
-                                    { returnRaw: true, noFlow: skipFlow },
+                                    { returnRaw: true, noFlow: skipFlow, selfHost: $options?._req?.headers?.host },
                                 );
                             } catch (err) {
                                 errors[url] = err;

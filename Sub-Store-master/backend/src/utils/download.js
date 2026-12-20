@@ -290,9 +290,27 @@ export default async function download(
         }
     }
 
-    const downloadUrlMatch = url
+    let downloadUrlMatch = url
         .split('#')[0]
         .match(/^\/api\/(file|module)\/(.+)/);
+    // 同源绝对地址（如 https://本站/api/file/<name>）也按内部资源解析,
+    // 避免"订阅引用本站文件"时产生自引用 HTTP 回环（多一次 worker 调用）。
+    if (
+        !downloadUrlMatch &&
+        options &&
+        typeof options === 'object' &&
+        options.selfHost
+    ) {
+        try {
+            const absUrl = new URL(url.split('#')[0]);
+            if (absUrl.host === options.selfHost) {
+                const m = absUrl.pathname.match(/^\/api\/(file|module)\/(.+)/);
+                if (m) downloadUrlMatch = m;
+            }
+        } catch (e) {
+            // 非法 URL: 维持原有 HTTP 下载逻辑
+        }
+    }
     if (downloadUrlMatch) {
         let type = '';
         try {
