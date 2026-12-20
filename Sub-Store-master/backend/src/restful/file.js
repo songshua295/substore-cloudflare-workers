@@ -15,6 +15,7 @@ import {
     InternalServerError,
 } from '@/restful/errors';
 import { produceArtifact } from '@/restful/sync';
+import artifactCache from '@/utils/artifact-cache';
 import { archiveFile } from '@/utils/archive';
 import { formatDateTime } from '@/utils';
 import { applyResponseTransformers } from '@/restful/response-transformer';
@@ -311,21 +312,55 @@ async function getFile(req, res, next) {
                 ua,
                 url,
             });
-            const output = await produceArtifact({
-                type: 'file',
-                name,
-                url,
-                ua,
-                content,
-                mergeSources,
-                ignoreFailedRemoteFile,
-                $options,
-                proxy,
-                noCache,
-                produceType,
-                all: true,
-                file: sourceFile,
-            });
+            const canCache = !noCache && !_fakeFile;
+            const artCacheKey = canCache
+                ? artifactCache.buildKey({
+                      kind: 'file',
+                      name,
+                      produceType: produceType || '',
+                      config: sourceFile,
+                      extra: {
+                          url: url || '',
+                          content: content || '',
+                          mergeSources: mergeSources || '',
+                      },
+                      options: $options,
+                  })
+                : null;
+            let output = canCache ? artifactCache.get(artCacheKey) : null;
+            if (!output) {
+                output = await produceArtifact({
+                    type: 'file',
+                    name,
+                    url,
+                    ua,
+                    content,
+                    mergeSources,
+                    ignoreFailedRemoteFile,
+                    $options,
+                    proxy,
+                    noCache,
+                    produceType,
+                    all: true,
+                    file: sourceFile,
+                });
+                if (canCache && output && typeof output.$content === 'string') {
+                    artifactCache.set(artCacheKey, {
+                        $content: output.$content,
+                        $files: output.$files,
+                        $res: output.$options?._res,
+                    });
+                }
+            } else {
+                output = {
+                    $content: output.$content,
+                    $files: output.$files,
+                    $options: output.$res
+                        ? { ...$options, _res: output.$res }
+                        : $options,
+                };
+                $.info(`文件 ${name} 命中产物缓存, 跳过生成`);
+            }
 
             try {
                 const flowSubInfoUrl = sourceFile.subInfoUrl;

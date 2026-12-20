@@ -11,6 +11,7 @@ import {
     ResourceNotFoundError,
 } from '@/restful/errors';
 import { produceArtifact } from '@/restful/sync';
+import artifactCache from '@/utils/artifact-cache';
 import { applyResponseTransformers } from '@/restful/response-transformer';
 import {
     applyAgeOutputEncryption,
@@ -370,7 +371,31 @@ async function downloadSubscription(req, res) {
                 delete opt.name;
                 opt.subscription = fakeSub;
             }
-            const output = await produceArtifact(opt);
+            const canCache = !noCache && !_fakeNode && !_fakeSub;
+            const artCacheKey = canCache
+                ? artifactCache.buildKey({
+                      kind: 'subscription',
+                      name,
+                      platform,
+                      produceType: opt?.produceType,
+                      produceOpts: opt?.produceOpts,
+                      noFlow: opt?.noFlow,
+                      config: sub,
+                      url: opt?.url,
+                      content: opt?.content,
+                      mergeSources: opt?.mergeSources,
+                      options: $options,
+                  })
+                : null;
+            let output = canCache ? artifactCache.get(artCacheKey) : null;
+            if (output == null) {
+                output = await produceArtifact(opt);
+                if (canCache && typeof output === 'string') {
+                    artifactCache.set(artCacheKey, output);
+                }
+            } else {
+                $.info(`订阅 ${name} 命中产物缓存, 跳过生成`);
+            }
             let flowInfo;
             if (
                 sub.source !== 'local' ||
